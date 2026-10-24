@@ -37,4 +37,6 @@ logs/
 
 # Machine-specific JARVIS runtime data
 data/settings.json
-data/tasks.json
+data/tasks.jsondata/webview2_profile/
+data/activation_api.json
+data/overlay_port.json
