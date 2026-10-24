@@ -44,3 +44,4 @@ data/overlay_port.json
 # Generated WebView2 browser profile — local only
 data/webview2_profile/
 data/webview2_profile/**
+data/tasks.json
