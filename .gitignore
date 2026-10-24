@@ -40,3 +40,7 @@ data/settings.json
 data/tasks.jsondata/webview2_profile/
 data/activation_api.json
 data/overlay_port.json
+
+# Generated WebView2 browser profile — local only
+data/webview2_profile/
+data/webview2_profile/**
