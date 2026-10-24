@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# JARVIS local runtime state (contains the local activation token)
+data/activation_token.json
+data/bookmarks.json
+data/*.tmp
+
+# Tests / tooling
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node (browser test tooling)
+node_modules/
+
+# Editors
+.vscode/
+.idea/
+
+# Logs
+logs/*.log
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local runtime logs
+logs/
+
+# Machine-specific JARVIS runtime data
+data/settings.json
+data/tasks.json

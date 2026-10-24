@@ -1,0 +1,6 @@
+# Windows desktop integration dependencies
+psutil>=7.0
+pywin32>=306; platform_system == "Windows"
+# Required by jarvis_core.config
+pydantic>=2.0
+PyYAML>=6.0

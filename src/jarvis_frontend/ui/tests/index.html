@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>J.A.R.V.I.S. Sidebar — Integration Tests</title>
+<link rel="stylesheet" href="../styles/sidebar.css">
+<style>
+  body{ background:#0b0f18; color:#e7edf7; font:14px/1.5 'Segoe UI',system-ui,sans-serif; margin:0; padding:24px; }
+  h1{ font-size:18px; }
+  .meta{ color:#8fa0ba; font-size:12px; max-width:820px; }
+  ul{ list-style:none; padding:0; max-width:820px; }
+  li{ padding:6px 10px; border-radius:8px; margin:4px 0; background:#131a28; }
+  li.pass{ border-left:3px solid #22c55e; } li.fail{ border-left:3px solid #ef4444; color:#ffc9c9; }
+  #summary{ margin-top:14px; font-weight:600; }
+  #testbed{ position:relative; width:0; height:0; }
+</style>
+</head>
+<body>
+  <h1>J.A.R.V.I.S. Sidebar — integration tests</h1>
+  <p class="meta">
+    Verifies that the embedded sidebar preserves honest behavior with and without a real runtime:
+    XSS-safe text, no fabricated assistant replies, truthful microphone state, real task data,
+    verified quick actions, and the documented public API. The Windows-global Ctrl+Space hotkey
+    is handled by the activation component and is verified separately (see JARVIS_BUILD_STATE.md).
+  </p>
+  <ul id="results"></ul>
+  <div id="summary"></div>
+  <div id="testbed"></div>
+
+  <script src="../scripts/state.js"></script>
+  <script src="../scripts/sidebar.js"></script>
+  <script src="../scripts/integration-api.js"></script>
+  <script src="../scripts/sidebar-bridge.js"></script>
+  <script src="assert.js"></script>
+  <script src="sidebar-integration.test.js"></script>
+</body>
+</html>
