@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>J.A.R.V.I.S. Combat Mode — Unit Tests</title>
+<style>
+  body { background: #0a0a0a; color: #ddd; font: 13px/1.5 Consolas, monospace; padding: 24px; }
+  h1 { font-size: 16px; letter-spacing: .1em; }
+  #summary { margin: 12px 0 18px; font-size: 14px; }
+  #summary.ok { color: #57d98f; }
+  #summary.fail { color: #ff5a4e; }
+  h2 { font-size: 12px; color: #ff8a7a; letter-spacing: .2em; margin: 18px 0 6px; text-transform: uppercase; }
+  .case { padding: 2px 0; }
+  .pass::before { content: "[ OK ] "; color: #57d98f; }
+  .fail::before { content: "[FAIL] "; color: #ff5a4e; }
+  .fail { color: #ff8a7a; }
+  .note { color: #888; margin-top: 20px; }
+</style>
+</head>
+<body>
+<h1>J.A.R.V.I.S. COMBAT MODE — UNIT TEST HARNESS</h1>
+<div id="summary">running…</div>
+<div id="results"></div>
+<p class="note">These tests cover logic modules only (state machine, task model,
+scenario data, adapter contract). For full UI verification run
+<code>node tests/verify-static.js</code> and follow <code>tests/MANUAL-QA.md</code>.</p>
+
+<script src="../js/state.js"></script>
+<script src="../js/scenarios.js"></script>
+<script src="../js/adapter.js"></script>
+<script src="tests.js"></script>
+</body>
+</html>

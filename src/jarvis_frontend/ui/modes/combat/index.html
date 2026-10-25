@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<title>J.A.R.V.I.S. — Combat Mode</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body data-state="READY">
+
+<noscript>
+  <div class="noscript-warning">J.A.R.V.I.S. Combat Mode requires JavaScript to run.</div>
+</noscript>
+
+<!-- ======================= BACKGROUND LAYERS ======================= -->
+<div class="bg" aria-hidden="true">
+  <div class="bg-beams"></div>
+  <div class="bg-glow"></div>
+  <div class="bg-markings"></div>
+  <div class="bg-vignette"></div>
+</div>
+<canvas id="particleCanvas" class="particles" aria-hidden="true"></canvas>
+
+<!-- ======================= TOP HUD ======================= -->
+<header class="hud-top">
+  <div class="hud-top-left">
+    <span class="reticle" aria-hidden="true">
+      <svg viewBox="0 0 40 40" width="34" height="34">
+        <circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="20" cy="20" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/>
+        <line x1="20" y1="1"  x2="20" y2="9"  stroke="currentColor" stroke-width="2"/>
+        <line x1="20" y1="31" x2="20" y2="39" stroke="currentColor" stroke-width="2"/>
+        <line x1="1"  y1="20" x2="9"  y2="20" stroke="currentColor" stroke-width="2"/>
+        <line x1="31" y1="20" x2="39" y2="20" stroke="currentColor" stroke-width="2"/>
+        <circle cx="20" cy="20" r="1.8" fill="currentColor"/>
+      </svg>
+    </span>
+    <span class="brand">
+      <span class="brand-name">J.A.R.V.I.S.</span>
+      <span class="brand-mode" id="brandMode">Combat Mode</span>
+    </span>
+  </div>
+  <div class="hud-top-right">
+    <span class="hud-perm">SIMULATION UI</span>
+    <span class="hud-sep">|</span>
+    <span class="hud-perm">TASK ENGINE OFFLINE</span>
+    <button type="button" id="btnHelp" class="icon-btn hud-help" title="Shortcuts &amp; help (?)" aria-label="Open help overlay">?</button>
+    <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+  </div>
+</header>
+
+<!-- Corner brackets -->
+<div class="corner corner-tl" aria-hidden="true"></div>
+<div class="corner corner-tr" aria-hidden="true"></div>
+<div class="corner corner-bl" aria-hidden="true"></div>
+<div class="corner corner-br" aria-hidden="true"></div>
+
+<!-- ======================= CENTRAL CORE ======================= -->
+<main class="stage">
+  <div class="core-wrap" id="coreWrap">
+    <div class="core-halo" aria-hidden="true"></div>
+
+    <!-- Static ring layer -->
+    <svg class="core-svg core-svg-static" viewBox="0 0 640 640" aria-hidden="true">
+      <defs>
+        <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"  stop-color="#ff6a55"/>
+          <stop offset="55%" stop-color="#ff2e3e"/>
+          <stop offset="100%" stop-color="#c1121f"/>
+        </linearGradient>
+        <radialGradient id="discGrad" cx="50%" cy="42%" r="65%">
+          <stop offset="0%"  stop-color="#1c0808"/>
+          <stop offset="70%" stop-color="#120404"/>
+          <stop offset="100%" stop-color="#0a0202"/>
+        </radialGradient>
+      </defs>
+      <!-- outer faint tick ring : 72 ticks -->
+      <circle class="ring-ticks" cx="320" cy="320" r="308" pathLength="360"
+              fill="none" stroke="currentColor" stroke-width="7" stroke-dasharray="0.55 4.45"/>
+      <circle class="ring-thin" cx="320" cy="320" r="290" fill="none" stroke="currentColor" stroke-width="1"/>
+      <circle class="ring-thin" cx="320" cy="320" r="148" fill="none" stroke="currentColor" stroke-width="1"/>
+      <!-- inner main glowing ring -->
+      <circle class="ring-main" cx="320" cy="320" r="160" fill="none" stroke="url(#arcGrad)" stroke-width="3"/>
+      <circle class="ring-main-blur" cx="320" cy="320" r="160" fill="none" stroke="currentColor" stroke-width="12" opacity="0.35"/>
+      <!-- dark centre disc -->
+      <circle cx="320" cy="320" r="146" fill="url(#discGrad)" stroke="none"/>
+    </svg>
+
+    <!-- Rotating segmented ring A (bright arcs) -->
+    <svg class="core-svg core-svg-rot-a" viewBox="0 0 640 640" aria-hidden="true">
+      <circle cx="320" cy="320" r="160" pathLength="100" fill="none"
+              stroke="currentColor" stroke-width="5"
+              stroke-dasharray="17 8 5 8 11 8 2.5 8 17 8 5 8 2.5 8 11 8"
+              stroke-linecap="round" class="seg-bright"/>
+    </svg>
+
+    <!-- Counter-rotating segmented ring B -->
+    <svg class="core-svg core-svg-rot-b" viewBox="0 0 640 640" aria-hidden="true">
+      <circle cx="320" cy="320" r="176" pathLength="100" fill="none"
+              stroke="currentColor" stroke-width="2"
+              stroke-dasharray="3 2.6 9 2.6 3 2.6 14 2.6 3 2.6 9 2.6 3 2.6 14 2.6"
+              class="seg-dim"/>
+      <circle cx="320" cy="320" r="252" pathLength="100" fill="none"
+              stroke="currentColor" stroke-width="2.5"
+              stroke-dasharray="10 6.5 10 6.5 10 40.5 10 6.5"
+              class="seg-dim"/>
+    </svg>
+
+    <!-- Slow rotating mid ring with 3 arc highlights -->
+    <svg class="core-svg core-svg-rot-c" viewBox="0 0 640 640" aria-hidden="true">
+      <circle cx="320" cy="320" r="224" pathLength="300" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-dasharray="52 48"
+              class="seg-mid"/>
+    </svg>
+
+    <!-- Radar sweep (ANALYZING) -->
+    <div class="core-sweep" aria-hidden="true"></div>
+
+    <!-- Energy pulse rings -->
+    <div class="core-pulse" aria-hidden="true"></div>
+
+    <!-- Progress ring (EXECUTING) -->
+    <svg class="core-svg core-svg-progress" viewBox="0 0 640 640" aria-hidden="true">
+      <circle cx="320" cy="320" r="196" pathLength="100" fill="none"
+              stroke="currentColor" stroke-width="4" stroke-linecap="round"
+              class="ring-progress" id="progressRing"
+              stroke-dasharray="0 100" transform="rotate(-90 320 320)"/>
+    </svg>
+
+    <!-- Attention ring (AWAITING_INPUT) -->
+    <div class="core-attention" aria-hidden="true"></div>
+
+    <!-- Centre disc content -->
+    <div class="core-disc">
+      <div class="core-eyebrow" aria-hidden="true">A.I. CORE // MK-VII</div>
+      <h1 class="core-title">J.A.R.V.I.S.</h1>
+      <div class="core-state" id="coreStateLabel">READY</div>
+    </div>
+  </div>
+
+  <!-- Caption + elapsed under the core -->
+  <div class="core-caption">
+    <div class="core-caption-timer" id="captionTimer" hidden>T+00:00</div>
+    <div class="core-caption-status" id="statusCaption" role="status" aria-live="polite">Systems online. Awaiting command.</div>
+  </div>
+</main>
+
+<!-- ======================= EVENT FEED (recent events) ======================= -->
+<aside class="event-feed" id="eventFeed" aria-label="Recent events">
+  <div class="feed-title">RECENT EVENTS</div>
+  <ul id="feedList"></ul>
+</aside>
+
+<!-- ======================= DEMO SCENARIO BAR ======================= -->
+<aside class="demo-bar" id="demoBar" aria-label="Demonstration scenarios">
+  <span class="demo-label">DEMO &middot; SIMULATED</span>
+  <div class="demo-btns">
+    <button type="button" class="btn btn-demo" data-scenario="standard" title="Run standard demo task">STANDARD</button>
+    <button type="button" class="btn btn-demo" data-scenario="approval" title="Run task that requires user approval">APPROVAL</button>
+    <button type="button" class="btn btn-demo" data-scenario="failure"  title="Run task that fails mid-way">FAILURE</button>
+    <button type="button" class="btn btn-demo" id="btnReset" title="Reset UI to READY (R)">RESET</button>
+  </div>
+</aside>
+
+<!-- ======================= TASK EXECUTION PANEL ======================= -->
+<aside class="task-panel" id="taskPanel" aria-label="Task execution panel">
+  <div class="task-head">
+    <span class="panel-title">TASK EXECUTION</span>
+    <span class="task-elapsed mono" id="taskElapsed">T+00:00</span>
+    <button type="button" id="btnToggleTask" class="icon-btn" title="Collapse / expand panel (T)"
+            aria-expanded="true" aria-controls="taskBody">&#9666;</button>
+  </div>
+  <div class="task-body" id="taskBody">
+    <div class="task-empty" id="taskEmpty">NO ACTIVE TASK</div>
+
+    <div id="taskContent" hidden>
+      <h3 class="task-title" id="taskTitle">&mdash;</h3>
+      <div class="task-progress-row">
+        <div class="task-bar" aria-hidden="true"><i id="taskProgressBar"></i></div>
+        <span class="task-pct mono" id="taskPct">0%</span>
+      </div>
+
+      <ol class="task-steps" id="taskSteps"></ol>
+      <p class="step-detail" id="stepDetail">&nbsp;</p>
+
+      <div class="task-actions-row">
+        <button type="button" id="btnToggleLog" class="btn btn-ghost btn-small" aria-expanded="false"
+                aria-controls="taskLog">FULL ACTIVITY &#9662;</button>
+      </div>
+      <div class="task-log mono" id="taskLog" hidden></div>
+
+      <!-- Completion summary -->
+      <div class="task-summary" id="taskSummary" hidden>
+        <div class="summary-title">TASK COMPLETED</div>
+        <p class="summary-text" id="taskSummaryText"></p>
+        <button type="button" class="btn btn-ghost btn-small" id="btnReturnReady">RETURN TO READY</button>
+      </div>
+
+      <!-- Failure block -->
+      <div class="task-error" id="taskError" hidden>
+        <div class="error-code mono" id="taskErrorCode"></div>
+        <p class="error-text" id="taskErrorMessage"></p>
+        <div class="error-actions">
+          <button type="button" class="btn btn-ghost btn-small" id="btnRetry">RETRY TASK</button>
+          <button type="button" class="btn btn-ghost btn-small" id="btnErrorReset">RESET</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ======================= COMMAND BAR ======================= -->
+<form id="commandBar" class="command-bar" autocomplete="off" novalidate>
+  <button type="button" id="btnMic" class="icon-btn mic-btn"
+          title="Demo voice input (M) &mdash; simulated, no microphone access"
+          aria-label="Simulated demo voice input">
+    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+      <rect x="9" y="2.5" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <line x1="12" y1="18.5" x2="12" y2="21.5" stroke="currentColor" stroke-width="1.8"/>
+    </svg>
+    <span class="mic-demo-tag">DEMO</span>
+  </button>
+  <input type="text" id="commandInput" maxlength="120" spellcheck="false"
+         placeholder="Enter command for J.A.R.V.I.S." aria-label="Command input" />
+  <button type="submit" id="btnSend" class="btn btn-send">EXECUTE</button>
+  <button type="button" id="btnAbort" class="btn btn-abort" title="Stop current task (Esc)"
+          aria-disabled="true">ABORT</button>
+</form>
+
+<!-- ======================= BOTTOM HUD LINES ======================= -->
+<footer class="hud-bottom" aria-hidden="false">
+  <div class="hud-bottom-line1" id="systemsLine">SYSTEMS ONLINE</div>
+  <div class="hud-bottom-line2" id="modeLine">COMBAT MODE ACTIVATED</div>
+</footer>
+
+<!-- ======================= DECISION / CONFIRMATION ======================= -->
+<div class="overlay overlay-decision" id="decisionOverlay" hidden>
+  <div class="decision" role="dialog" aria-modal="true" aria-labelledby="decisionTitle" aria-describedby="decisionMessage">
+    <div class="decision-head">
+      <span class="decision-tag" id="decisionTag">DECISION REQUIRED</span>
+    </div>
+    <h2 class="decision-title" id="decisionTitle">&mdash;</h2>
+    <p class="decision-message" id="decisionMessage"></p>
+    <div class="decision-consequence mono" id="decisionConsequence" hidden></div>
+    <div class="decision-actions">
+      <button type="button" id="btnApprove" class="btn btn-approve">APPROVE <span class="kbd-hint">CTRL+&#8629;</span></button>
+      <button type="button" id="btnReject"  class="btn btn-reject">REJECT <span class="kbd-hint">ESC</span></button>
+    </div>
+    <p class="decision-note">This action will not execute until the J.A.R.V.I.S. runtime receives your decision.</p>
+  </div>
+</div>
+
+<!-- ======================= HELP OVERLAY ======================= -->
+<div class="overlay overlay-help" id="helpOverlay" hidden>
+  <div class="help" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="help-head">
+      <h2 id="helpTitle">COMBAT MODE &mdash; QUICK REFERENCE</h2>
+      <button type="button" class="icon-btn" id="btnHelpClose" title="Close (Esc)">&#10005;</button>
+    </div>
+    <div class="help-cols">
+      <div>
+        <h3>KEYBOARD</h3>
+        <table class="help-table">
+          <tr><td class="mono">Enter</td><td>Submit command (when input focused)</td></tr>
+          <tr><td class="mono">M</td><td>Simulated demo voice input</td></tr>
+          <tr><td class="mono">L</td><td>Focus command input</td></tr>
+          <tr><td class="mono">T</td><td>Toggle task panel</td></tr>
+          <tr><td class="mono">D</td><td>Toggle demo scenario bar</td></tr>
+          <tr><td class="mono">R</td><td>Reset to READY (when idle)</td></tr>
+          <tr><td class="mono">Esc</td><td>Reject decision / close overlay / abort task</td></tr>
+          <tr><td class="mono">Ctrl+&#8629;</td><td>Approve decision (explicit, never one-key)</td></tr>
+          <tr><td class="mono">?</td><td>This overlay</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>CORE STATES</h3>
+        <table class="help-table">
+          <tr><td class="state-chip chip-ready">READY</td><td>Waiting for a task</td></tr>
+          <tr><td class="state-chip chip-listening">LISTENING</td><td>Receiving your command</td></tr>
+          <tr><td class="state-chip chip-analyzing">ANALYZING</td><td>Interpreting the request</td></tr>
+          <tr><td class="state-chip chip-executing">EXECUTING</td><td>Performing authorised actions</td></tr>
+          <tr><td class="state-chip chip-awaiting">AWAITING INPUT</td><td>Needs your decision</td></tr>
+          <tr><td class="state-chip chip-completed">COMPLETED</td><td>Task finished</td></tr>
+          <tr><td class="state-chip chip-error">ERROR</td><td>Operation failed</td></tr>
+        </table>
+        <p class="help-note">All task activity in this build is a local demonstration.
+        Real execution is performed only by the connected J.A.R.V.I.S. runtime.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast mono" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Load order matters: state -> scenarios -> adapter -> animation -> app -->
+<script>
+/* Parent transport: the host validates same-origin messages and forwards UI intents to the local JARVIS runtime. */
+(function () {
+  if (window.parent === window) return;
+  window.JARVIS_HOST = { post: function (envelope) {
+    try { window.parent.postMessage({ source: 'jarvis-combat-ui', envelope: envelope }, window.location.origin); } catch (_) {}
+  } };
+})();
+</script>
+<script src="js/state.js"></script>
+<script src="js/scenarios.js"></script>
+<script src="js/adapter.js"></script>
+<script src="js/animation.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. — Deep Research Mode</title>
+<meta name="description" content="Deep Research Mode UI prototype for the JARVIS desktop assistant. Standalone demonstration build - no real research is performed.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#centerCol">Skip to main content</a>
+
+<div class="app" id="app" data-phase="idle">
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <button class="icon-btn nav-toggle" id="navToggle" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    </button>
+
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+        <defs>
+          <linearGradient id="gBrand" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#41d1ff"/><stop offset="1" stop-color="#9d7bff"/>
+          </linearGradient>
+        </defs>
+        <circle cx="16" cy="16" r="12.5" fill="none" stroke="url(#gBrand)" stroke-width="2" stroke-dasharray="58 21" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="5" fill="none" stroke="url(#gBrand)" stroke-width="1.6"/>
+        <circle cx="16" cy="16" r="1.8" fill="#ff5fa2"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">J.A.R.V.I.S.</span>
+        <span class="brand-sub">Deep Research Mode</span>
+      </span>
+    </div>
+
+    <div class="status-strip" aria-live="polite">
+      <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+      <span class="status-text" id="liveStatus">Ready for research.</span>
+      <span class="status-trail" id="thinkingTrail" aria-hidden="true"></span>
+      <span class="elapsed mono" id="elapsed" hidden>00:00</span>
+    </div>
+
+    <div class="topbar-right">
+      <button class="demo-badge" id="demoBadge" aria-haspopup="true" aria-expanded="false" aria-controls="demoPopover" title="Demonstration data and demo controls">DEMO DATA</button>
+      <span class="clock mono" id="clock" aria-hidden="true">--:--</span>
+    </div>
+  </header>
+
+  <!-- ================= MAIN GRID ================= -->
+  <main class="main" id="mainGrid">
+
+    <!-- ---- Navigation rail ---- -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <nav class="side-nav" aria-label="Modes">
+        <button class="side-link" data-nav="home" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1h-4.6v-5.2H9.6V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="side-label">Home</span>
+        </button>
+        <button class="side-link is-active" data-nav="research" type="button" aria-current="page">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m15.2 15.2 4.6 4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span class="side-label">Research</span>
+        </button>
+        <button class="side-link" data-nav="files" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h4L12 7.5h6.5A1.5 1.5 0 0 1 20 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="side-label">Files</span>
+        </button>
+        <button class="side-link" data-nav="apps" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4.5" y="4.5" width="6" height="6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span class="side-label">Apps</span>
+        </button>
+        <button class="side-link" data-nav="settings" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M17.8 6.2l-1.7 1.7M7.9 16.1l-1.7 1.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span class="side-label">Settings</span>
+        </button>
+      </nav>
+      <button class="side-collapse icon-btn" id="collapseNav" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+    <!-- ---- Research progress (left top) ---- -->
+    <section class="panel panel-progress" id="panel-progress" aria-labelledby="progressHeading">
+      <header class="panel-head">
+        <h2 class="panel-title" id="progressHeading">Research Progress</h2>
+        <button class="panel-toggle icon-btn" type="button" aria-expanded="true" aria-controls="progressBody" aria-label="Collapse Research Progress">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+      <div class="panel-body" id="progressBody">
+        <div class="progress-hero">
+          <div class="donut" id="progressDonut" role="img" aria-label="Research progress: no active session">
+            <span class="donut-num mono" id="progressPercent">--</span>
+          </div>
+          <div class="progress-meta">
+            <span class="progress-phase" id="progressPhase">Standby</span>
+            <span class="progress-sub" id="progressSub">No active session</span>
+          </div>
+        </div>
+        <ul class="progress-stages" id="progressStages" aria-label="Stage checklist"></ul>
+        <div class="progress-actions" id="progressActions" hidden>
+          <button class="btn btn-danger btn-sm" id="btnStop2" type="button">Stop research</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---- Sources and evidence (left bottom) ---- -->
+    <section class="panel panel-sources" id="panel-sources" aria-labelledby="sourcesHeading">
+      <header class="panel-head">
+        <h2 class="panel-title" id="sourcesHeading">Research Sources</h2>
+        <button class="panel-toggle icon-btn" type="button" aria-expanded="true" aria-controls="sourcesBody" aria-label="Collapse Research Sources">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+      <div class="panel-body" id="sourcesBody">
+        <ul class="source-channels" id="sourceChannels" aria-label="Source channels"></ul>
+        <div class="sources-filter-row">
+          <span class="sources-count mono" id="sourcesCount">0 sources</span>
+          <button class="link-btn" id="btnSourcesAll" type="button" hidden>Show all</button>
+        </div>
+        <ul class="source-list" id="sourceList" aria-label="Evidence entries"></ul>
+        <div class="sources-empty" id="sourcesEmpty">
+          <p>No sources yet.</p>
+          <p class="sub">Evidence entries will appear here once JARVIS starts collecting sources.</p>
+        </div>
+        <p class="sources-legend">Status marks are illustrative in this demo build and do not represent real verification.</p>
+      </div>
+    </section>
+
+    <!-- ---- Center column: core visual, workspace, composer ---- -->
+    <section class="center-col" id="centerCol" aria-label="Deep research core">
+
+      <div class="view-tabs" id="viewTabs" role="tablist" aria-label="Center workspace views" hidden>
+        <button class="view-tab is-active" id="tabCore" role="tab" aria-selected="true" aria-controls="coreView" type="button">Core</button>
+        <button class="view-tab" id="tabFindings" role="tab" aria-selected="false" aria-controls="findingsView" type="button" disabled>Findings</button>
+        <button class="view-tab" id="tabReport" role="tab" aria-selected="false" aria-controls="reportView" type="button" disabled>Report</button>
+      </div>
+
+      <div class="center-stage">
+
+        <!-- Core (orb) view -->
+        <div class="core-view" id="coreView" role="tabpanel" aria-labelledby="tabCore">
+          <div class="orb-zone">
+            <div class="orb" id="orb">
+              <div class="orb-rays" aria-hidden="true"></div>
+              <div class="orb-ring orb-ring-outer" aria-hidden="true"></div>
+              <div class="orb-ring orb-ring-inner" aria-hidden="true"></div>
+              <div class="orb-arc" id="orbArc" aria-hidden="true"></div>
+              <div class="orb-center">
+                <span class="orb-label">J.A.R.V.I.S.</span>
+                <span class="orb-caption" id="orbCaption">Deep Research</span>
+              </div>
+            </div>
+            <p class="orb-hint" id="orbHint">Ready for research. Enter a question below or pick a suggestion.</p>
+            <div class="state-card state-error" id="errorCard" hidden>
+              <h3 id="errorTitle">Research failed</h3>
+              <p id="errorMessage"></p>
+              <div class="state-actions">
+                <button class="btn btn-primary btn-sm" id="btnRetrySession" type="button">Retry session</button>
+                <button class="btn btn-ghost btn-sm" id="btnErrorCancel" type="button">Back to standby</button>
+              </div>
+            </div>
+            <div class="state-card state-cancel" id="cancelCard" hidden>
+              <h3>Research cancelled</h3>
+              <p id="cancelMessage">The session was stopped. Partial results were kept for review.</p>
+              <div class="state-actions">
+                <button class="btn btn-primary btn-sm" id="btnNewResearch2" type="button">Start new research</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Findings view -->
+        <div class="findings-view" id="findingsView" role="tabpanel" aria-labelledby="tabFindings" hidden>
+          <div class="ftabs" id="findingsTablist" role="tablist" aria-label="Finding categories">
+            <button class="ftab is-active" role="tab" aria-selected="true" data-fcat="key" id="ftab-key" aria-controls="findingsBody" type="button">Key findings</button>
+            <button class="ftab" role="tab" aria-selected="false" data-fcat="supporting" id="ftab-supporting" aria-controls="findingsBody" type="button">Supporting evidence</button>
+            <button class="ftab" role="tab" aria-selected="false" data-fcat="conflicting" id="ftab-conflicting" aria-controls="findingsBody" type="button">Conflicting evidence</button>
+            <button class="ftab" role="tab" aria-selected="false" data-fcat="uncertainties" id="ftab-uncertainties" aria-controls="findingsBody" type="button">Uncertainties</button>
+            <button class="ftab" role="tab" aria-selected="false" data-fcat="conclusions" id="ftab-conclusions" aria-controls="findingsBody" type="button">Conclusions</button>
+            <button class="ftab" role="tab" aria-selected="false" data-fcat="open" id="ftab-open" aria-controls="findingsBody" type="button">Open questions</button>
+          </div>
+          <div class="findings-body" id="findingsBody" role="tabpanel" aria-live="polite"></div>
+        </div>
+
+        <!-- Report view -->
+        <div class="report-view" id="reportView" role="tabpanel" aria-labelledby="tabReport" hidden>
+          <div class="report-empty" id="reportEmpty">
+            <p>The final report will appear here when the research session completes.</p>
+          </div>
+          <div class="report-wrap" id="reportWrap" hidden>
+            <div class="report-actions">
+              <button class="btn btn-primary btn-sm" id="btnCopyReport" type="button">Copy report</button>
+              <button class="btn btn-ghost btn-sm" id="btnNewResearch" type="button">New research</button>
+            </div>
+            <article class="report" id="reportBody"></article>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Composer -->
+      <form class="composer" id="researchForm" novalidate>
+        <div class="composer-row">
+          <label class="sr-only" for="researchInput">Research request</label>
+          <input id="researchInput" name="query" type="text" autocomplete="off" spellcheck="true"
+                 placeholder="What do you suggest? Ask JARVIS to research something" aria-describedby="researchError">
+          <button class="btn btn-primary" id="btnStart" type="submit">Start research</button>
+          <button class="btn btn-danger" id="btnStop" type="button" hidden>Stop</button>
+          <button class="btn btn-ghost" id="btnClear" type="button">Clear</button>
+        </div>
+        <p class="composer-error" id="researchError" role="status"></p>
+        <div class="chips" id="sampleChips" aria-label="Quick actions"></div>
+      </form>
+    </section>
+
+    <!-- ---- Insights and options (right top) ---- -->
+    <section class="panel panel-options" id="panel-options" aria-labelledby="optionsHeading" hidden>
+      <header class="panel-head">
+        <h2 class="panel-title" id="optionsHeading">Insights &amp; Options</h2>
+        <button class="panel-toggle icon-btn" type="button" aria-expanded="true" aria-controls="optionsBody" aria-label="Collapse Insights and Options">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+      <div class="panel-body" id="optionsBody">
+        <p class="panel-note" id="optionsIntro"></p>
+        <div class="options-list" id="optionsList" role="radiogroup" aria-label="Research options"></div>
+      </div>
+    </section>
+
+    <!-- ---- Analysis summary (right bottom) ---- -->
+    <section class="panel panel-summary" id="panel-summary" aria-labelledby="summaryHeading" hidden>
+      <header class="panel-head">
+        <h2 class="panel-title" id="summaryHeading">Analysis Summary</h2>
+        <button class="panel-toggle icon-btn" type="button" aria-expanded="true" aria-controls="summaryBody" aria-label="Collapse Analysis Summary">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </header>
+      <div class="panel-body" id="summaryBody"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ================= BLOCKING QUESTION LAYER ================= -->
+<div class="question-layer" id="questionLayer" hidden>
+  <div class="question-backdrop" id="questionBackdrop"></div>
+  <div class="question-card" role="dialog" aria-modal="true" aria-labelledby="questionTitle">
+    <p class="q-eyebrow">Research paused - decision required</p>
+    <h2 class="q-title" id="questionTitle">JARVIS needs your decision</h2>
+    <p class="q-text" id="questionText"></p>
+    <div class="q-choices" id="questionChoices"></div>
+    <div class="q-free" id="questionFreeWrap" hidden>
+      <label class="q-free-label" for="questionFree">Or type your own answer</label>
+      <input id="questionFree" type="text" autocomplete="off" placeholder="Type your answer">
+      <button class="btn btn-ghost btn-sm" id="questionFreeSubmit" type="button">Submit answer</button>
+    </div>
+    <div class="q-actions">
+      <button class="btn btn-ghost btn-sm" id="questionDefault" type="button" hidden></button>
+    </div>
+    <p class="q-note">Progress is paused until you answer. Research will resume automatically afterwards.</p>
+  </div>
+</div>
+
+<!-- ================= DEMO POPOVER ================= -->
+<div class="demo-popover" id="demoPopover" hidden aria-label="Demonstration controls">
+  <h2 class="demo-popover-title">Demonstration controls</h2>
+  <fieldset class="demo-fieldset">
+    <legend>Pipeline speed</legend>
+    <label class="demo-radio"><input type="radio" name="demoSpeed" value="1" checked><span>Normal (1x)</span></label>
+    <label class="demo-radio"><input type="radio" name="demoSpeed" value="4"><span>Fast (4x)</span></label>
+    <label class="demo-radio"><input type="radio" name="demoSpeed" value="0"><span>Instant (testing)</span></label>
+  </fieldset>
+  <fieldset class="demo-fieldset">
+    <legend>Simulations (while running)</legend>
+    <button class="btn btn-ghost btn-sm demo-wide" id="btnSimSourceError" type="button">Simulate a failed source fetch</button>
+    <button class="btn btn-ghost btn-sm demo-wide" id="btnSimConnFail" type="button">Simulate connection loss</button>
+  </fieldset>
+  <fieldset class="demo-fieldset">
+    <legend>Data</legend>
+    <button class="btn btn-ghost btn-sm demo-wide" id="btnResetDemo" type="button">Reset demo state</button>
+  </fieldset>
+  <p class="demo-note">All content in this prototype is labeled demonstration data. No real web research, source verification, or AI reasoning is performed by this standalone build.</p>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="sr-only" aria-live="polite" id="srAnnounce"></div>
+
+<script src="js/core.js"></script>
+<script src="js/demo-data.js"></script>
+<script src="js/demo-transport.js"></script>
+<script src="js/bridge.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
