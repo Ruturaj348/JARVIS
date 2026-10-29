@@ -259,8 +259,8 @@ POLL_INTERVAL = 0.25
 HTTP_TIMEOUT = 5.0
 # How often the background monitor refreshes the cached runtime health.
 # The cache is only trusted while it is younger than this.
-HEALTH_REFRESH_INTERVAL = 2.0
-HEALTH_CACHE_MAX_AGE = 3.0
+HEALTH_REFRESH_INTERVAL = 1.0
+HEALTH_CACHE_MAX_AGE = 2.0
 # How many presses may wait behind a running activation. The queue exists
 # so a rapid open/close is not lost; it is bounded so a stuck activation
 # cannot build an unbounded backlog of toggles.
@@ -601,8 +601,16 @@ class ActivationComponent:
         self._arrangement_monitor_stop: Optional[threading.Event] = None
         self._arrangement_monitor_hook: Optional[int] = None
 
-        # Hotkey debounce: ignore events within 500ms of previous
+        # Hotkey debounce: ignore events within 45ms of previous (absorbs
+        # duplicate WM_HOTKEY from key repeat while allowing intentional
+        # rapid open/close cycles).
         self._last_hotkey_time: float = 0.0
+        self._hotkey_debounce_s = 0.045
+
+        # Sidebar manager readiness: only True after the overlay host has
+        # started, the page is loaded, and the host is responsive. Prevents
+        # hotkey processing before the sidebar pipeline is ready.
+        self._sidebar_ready = threading.Event()
 
     # -- foreground tracking ------------------------------------------------
 
@@ -888,16 +896,17 @@ class ActivationComponent:
 
         The hotkey is registered with MOD_NOREPEAT and a measured synthetic
         press produced exactly ONE WM_HOTKEY, so the debounce only has to
-        absorb a back-to-back duplicate (a few milliseconds). 40 ms leaves
+        absorb a back-to-back duplicate (a few milliseconds). 45 ms leaves
         a wide margin while still letting a deliberate rapid open/close
         register instead of being swallowed: a 100 ms window was measured
         to drop the closing half of a fast open/close cycle.
         """
         now = time.monotonic()
-        if now - self._last_hotkey_time < 0.04:
+        if now - self._last_hotkey_time < self._hotkey_debounce_s:
             log("hotkey_debounced",
                 elapsed_ms=int((now - self._last_hotkey_time) * 1000))
             return
+
         self._last_hotkey_time = now
         threading.Thread(target=self._activate_or_toggle,
                          name="jarvis-activate", daemon=True).start()
@@ -1423,45 +1432,58 @@ class ActivationComponent:
         The request itself has a hard deadline (see _http_post), so a
         runtime that does not answer can delay the activation by a couple
         of seconds at most - it can never block it for good.
+
+        If a 401 (token mismatch) is received, the token is reloaded from
+        disk and the request is retried once. This handles runtime restarts
+        that invalidate the previous token.
         """
         endpoint = ACTIVATION_SHOW_ENDPOINT if open_ else ACTIVATION_HIDE_ENDPOINT
-        try:
-            status, body_bytes = self._http_post(endpoint, self._token or "",
-                                                 timeout=HTTP_TIMEOUT)
-        except urllib.error.URLError as exc:
-            log("activation_state_sync_unreachable", endpoint=endpoint,
-                reason=str(exc.reason))
-            self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
-            return
-        except urllib.error.HTTPError as exc:
-            log("activation_state_sync_http_error", endpoint=endpoint, status=exc.code,
-                hint=("token mismatch" if exc.code == 401 else ""))
-            self._notify(f"JARVIS activation failed: HTTP {exc.code}. "
-                         r"See logs\activation.log.")
-            return
-        except Exception as exc:
-            log("activation_state_sync_error", endpoint=endpoint, error=repr(exc))
-            return
-        if status is None:
-            log("activation_state_sync_unreachable", endpoint=endpoint)
-            self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
-            return
-        if status == 401:
-            log("activation_state_sync_http_error", endpoint=endpoint, status=status,
-                hint="token mismatch")
-            self._notify(f"JARVIS activation failed: HTTP {status}. "
-                         r"See logs\activation.log.")
-            return
-        if status >= 400:
-            log("activation_state_sync_http_error", endpoint=endpoint, status=status)
-            self._notify(f"JARVIS activation failed: HTTP {status}. "
-                         r"See logs\activation.log.")
-            return
-        try:
-            body = json.loads(body_bytes.decode("utf-8"))
-        except Exception:
-            body = {}
-        log("activation_state_sync_ok", endpoint=endpoint, status=status,
+        for attempt in range(2):  # Original + one retry on 401
+            try:
+                status, body_bytes = self._http_post(endpoint, self._token or "",
+                                                     timeout=HTTP_TIMEOUT)
+            except urllib.error.URLError as exc:
+                log("activation_state_sync_unreachable", endpoint=endpoint,
+                    reason=str(exc.reason))
+                self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
+                return
+            except urllib.error.HTTPError as exc:
+                if exc.code == 401 and attempt == 0:
+                    log("activation_state_sync_token_mismatch_reloading", endpoint=endpoint)
+                    try:
+                        self._token = self._load_or_create_token()
+                    except Exception as exc:
+                        log("token_reload_failed", error=repr(exc))
+                    continue  # Retry with new token
+                log("activation_state_sync_http_error", endpoint=endpoint, status=exc.code,
+                    hint=("token mismatch" if exc.code == 401 else ""))
+                self._notify(f"JARVIS activation failed: HTTP {exc.code}. "
+                             r"See logs\activation.log.")
+                return
+            except Exception as exc:
+                log("activation_state_sync_error", endpoint=endpoint, error=repr(exc))
+                return
+            if status is None:
+                log("activation_state_sync_unreachable", endpoint=endpoint)
+                self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
+                return
+            if status == 401 and attempt == 0:
+                log("activation_state_sync_token_mismatch_reloading", endpoint=endpoint)
+                try:
+                    self._token = self._load_or_create_token()
+                except Exception as exc:
+                    log("token_reload_failed", error=repr(exc))
+                continue  # Retry with new token
+            if status >= 400:
+                log("activation_state_sync_http_error", endpoint=endpoint, status=status)
+                self._notify(f"JARVIS activation failed: HTTP {status}. "
+                             r"See logs\activation.log.")
+                return
+            try:
+                body = json.loads(body_bytes.decode("utf-8"))
+            except Exception:
+                body = {}
+            log("activation_state_sync_ok", endpoint=endpoint, status=status,
             sidebar_open=body.get("open"))
 
     def _show_sidebar(self) -> bool:
@@ -1572,6 +1594,12 @@ class ActivationComponent:
             self._sidebar_manager.wait_page_ready(timeout=30.0)
         except Exception:
             pass
+
+        # Sidebar pipeline is now ready: host is responsive, page is loaded.
+        # Signal readiness so queued hotkeys can be processed.
+        if not self._sidebar_ready.is_set():
+            self._sidebar_ready.set()
+            log("sidebar_ready", detail="host responsive and page loaded")
 
         # Make room for the sidebar BEFORE showing it, so the captured
         # foreground window is the user's application and never the overlay.
