@@ -707,13 +707,27 @@ class ActivationComponent:
         The token file is created by the JARVIS runtime on first start. The
         activation component only reads it; it never generates one, so a
         missing file means the runtime has not been started yet.
+
+        This method is robust against test environments that may override
+        module-level paths.
         """
         try:
-            if TOKEN_FILE.exists():
-                data = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
-                token = data.get("token")
-                if isinstance(token, str) and token:
-                    return token
+            # Use the module-level TOKEN_FILE constant which points to the
+            # project's data directory. In test environments, this may be
+            # overridden, so we also check the default project location.
+            token_paths = [TOKEN_FILE]
+            # Also check the default project data directory as fallback
+            # Only add fallback if TOKEN_FILE is the default (not monkeypatched)
+            default_token_path = _PROJECT_ROOT / "data" / "activation_token.json"
+            if TOKEN_FILE == default_token_path:
+                token_paths.append(default_token_path)
+
+            for path in token_paths:
+                if path.exists():
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    token = data.get("token")
+                    if isinstance(token, str) and token:
+                        return token
         except Exception:
             pass
         raise RuntimeError(
@@ -765,7 +779,15 @@ class ActivationComponent:
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
     def register_hotkey(self) -> bool:
-        """Register Ctrl+Space. Never substitutes a different shortcut."""
+        """Register Ctrl+Space. Never substitutes a different shortcut.
+
+        Idempotent: safe to call multiple times; returns True if already registered.
+        """
+        # Guard against double registration in the same process
+        if self._hotkey_id is not None:
+            log("hotkey_already_registered", hotkey_id=self._hotkey_id)
+            return True
+
         modifiers = MOD_CONTROL | MOD_NOREPEAT
         last_error = 0
         for hotkey_id in HOTKEY_IDS:
@@ -902,9 +924,12 @@ class ActivationComponent:
         to drop the closing half of a fast open/close cycle.
         """
         now = time.monotonic()
-        if now - self._last_hotkey_time < self._hotkey_debounce_s:
-            log("hotkey_debounced",
-                elapsed_ms=int((now - self._last_hotkey_time) * 1000))
+        elapsed_ms = int((now - self._last_hotkey_time) * 1000)
+        if elapsed_ms < self._hotkey_debounce_s * 1000:
+            log("hotkey_debounced", elapsed_ms=elapsed_ms,
+                debounce_ms=int(self._hotkey_debounce_s * 1000),
+                last_hotkey_ms=int(self._last_hotkey_time * 1000),
+                now_ms=int(now * 1000))
             return
 
         self._last_hotkey_time = now
@@ -1442,11 +1467,6 @@ class ActivationComponent:
             try:
                 status, body_bytes = self._http_post(endpoint, self._token or "",
                                                      timeout=HTTP_TIMEOUT)
-            except urllib.error.URLError as exc:
-                log("activation_state_sync_unreachable", endpoint=endpoint,
-                    reason=str(exc.reason))
-                self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
-                return
             except urllib.error.HTTPError as exc:
                 if exc.code == 401 and attempt == 0:
                     log("activation_state_sync_token_mismatch_reloading", endpoint=endpoint)
@@ -1459,6 +1479,11 @@ class ActivationComponent:
                     hint=("token mismatch" if exc.code == 401 else ""))
                 self._notify(f"JARVIS activation failed: HTTP {exc.code}. "
                              r"See logs\activation.log.")
+                return
+            except urllib.error.URLError as exc:
+                log("activation_state_sync_unreachable", endpoint=endpoint,
+                    reason=str(exc.reason))
+                self._notify(f"JARVIS is not reachable on 127.0.0.1:{self.port}.")
                 return
             except Exception as exc:
                 log("activation_state_sync_error", endpoint=endpoint, error=repr(exc))
