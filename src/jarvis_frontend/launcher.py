@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -11,7 +12,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from jarvis_frontend.apps import find_browser
-from jarvis_frontend.server import start_server
+from jarvis_frontend.server import start_server, DEFAULT_PORT, HOST, UI_BUILD_ID
 
 # Marker used to recognise the JARVIS app window for the maximize belt.
 PAGE_TITLE_MARKER = "Neural Command Centre"
@@ -148,6 +149,30 @@ def _ensure_sidebar_positioned(attempts: int = 8, interval: float = 1.0) -> None
 DEFAULT_DASHBOARD_ROUTE = "/?demo=0"
 
 
+def _jarvis_runtime_healthy(port: int = DEFAULT_PORT) -> bool:
+    """Accept only a JARVIS runtime serving this build's Normal Mode assets."""
+    base = f"http://{HOST}:{port}"
+    try:
+        with urllib.request.urlopen(base + "/api/health", timeout=2) as resp:
+            if resp.status != 200:
+                return False
+        with urllib.request.urlopen(base + "/api/runtime", timeout=2) as resp:
+            runtime_info = __import__("json").load(resp)
+            if runtime_info.get("service") != "jarvis-frontend" or runtime_info.get("uiBuild") != UI_BUILD_ID:
+                return False
+        with urllib.request.urlopen(base + "/", timeout=2) as resp:
+            html = resp.read(2_000_000).decode("utf-8", "replace")
+            if f'name="jarvis-ui-build" content="{UI_BUILD_ID}"' not in html:
+                return False
+        for route in ("/css/base.css", "/js/core.js", "/js/host-adapter.js"):
+            with urllib.request.urlopen(base + route, timeout=2) as resp:
+                if resp.status != 200:
+                    return False
+        return True
+    except Exception:
+        return False
+
+
 def _dashboard_url(port: int) -> str:
     return f"http://127.0.0.1:{port}{DEFAULT_DASHBOARD_ROUTE}"
 
@@ -171,7 +196,7 @@ def open_dashboard_window(port: int = 8765, maximized: bool = True) -> bool:
     return True
 
 
-def launch(sidebar_only: bool = False, open_browser: bool = True) -> None:
+def launch(sidebar_only: bool = False, open_browser: bool = True, port: int = DEFAULT_PORT) -> None:
     """Launch the JARVIS application.
 
     Args:
@@ -183,8 +208,32 @@ def launch(sidebar_only: bool = False, open_browser: bool = True) -> None:
                       window renders the sidebar via WebView2 and the full
                       dashboard must never be foregrounded.
     """
-    server, runtime, url = start_server()
+    # Check if a compatible JARVIS instance is already running
+    if _jarvis_runtime_healthy(port):
+        if open_browser:
+            # Reuse existing instance: just open the browser window
+            if sidebar_only:
+                sidebar_url = f"http://{HOST}:{port}/sidebar-host.html"
+                browser = find_browser()
+                if browser:
+                    subprocess.Popen(_sidebar_browser_args(browser, sidebar_url),
+                                     cwd=str(Path(__file__).resolve().parents[2]), close_fds=True)
+                    _ensure_sidebar_positioned()
+                else:
+                    webbrowser.open(sidebar_url)
+            else:
+                open_dashboard_window(port=port)
+            return
+        else:
+            # --serve-only mode but server already running; nothing to do
+            print(f"JARVIS runtime already running on {HOST}:{port}")
+            return
+
+    # No existing instance: start the server
+    server, runtime, url = start_server(port=port)
+
     if not open_browser:
+        # --serve-only mode: run server until interrupted
         try:
             while True:
                 time.sleep(1)
@@ -195,28 +244,31 @@ def launch(sidebar_only: bool = False, open_browser: bool = True) -> None:
             server.shutdown()
             server.server_close()
         return
+
+    # Open browser window and monitor it; shut down when browser closes
     browser = find_browser()
+    browser_proc = None
     try:
         if browser:
             if sidebar_only:
-                sidebar_url = f"http://127.0.0.1:{server.server_port}/sidebar-host.html"
-                subprocess.Popen(_sidebar_browser_args(browser, sidebar_url),
-                                 cwd=str(Path(__file__).resolve().parents[2]), close_fds=True)
+                sidebar_url = f"http://{HOST}:{server.server_port}/sidebar-host.html"
+                browser_proc = subprocess.Popen(_sidebar_browser_args(browser, sidebar_url),
+                                                cwd=str(Path(__file__).resolve().parents[2]), close_fds=True)
                 _ensure_sidebar_positioned()
             else:
-                subprocess.Popen(_browser_args(browser, url),
-                                 cwd=str(Path(__file__).resolve().parents[2]), close_fds=True)
-                # Some Chromium builds ignore --start-maximized for --app windows;
-                # belt-and-braces via normal Win32 maximize on the work area.
+                browser_proc = subprocess.Popen(_browser_args(browser, url),
+                                                cwd=str(Path(__file__).resolve().parents[2]), close_fds=True)
                 _ensure_maximized()
         else:
             if sidebar_only:
-                sidebar_url = f"http://127.0.0.1:{server.server_port}/sidebar-host.html"
+                sidebar_url = f"http://{HOST}:{server.server_port}/sidebar-host.html"
                 webbrowser.open(sidebar_url)
             else:
                 webbrowser.open(url)
-        while True:
-            time.sleep(1)
+
+        # Wait for browser process to exit (if we launched one)
+        if browser_proc:
+            browser_proc.wait()
     except KeyboardInterrupt:
         pass
     finally:

@@ -13,7 +13,11 @@ from .runtime import JarvisRuntime
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+UI_BUILD_ID = "2026.10.29-normal-mode-integrated-2"
 UI_DIR = Path(__file__).resolve().parent / "ui"
+
+# Security limits
+MAX_REQUEST_BODY_SIZE = 1_048_576  # 1 MiB
 
 # Only these file types are ever served from the local UI directory.
 # Compared against the content type without its charset parameter.
@@ -33,7 +37,7 @@ _ALLOWED_CONTENT_TYPES = {
 }
 
 # Paths relative to UI_DIR that are explicitly allowed. Anything else is 404.
-_ALLOWED_SUBDIRS = ("styles/", "scripts/", "assets/")
+_ALLOWED_SUBDIRS = ("styles/", "scripts/", "assets/", "css/", "js/", "modes/")
 _ALLOWED_ROOT_FILES = ("index.html", "sidebar-host.html")
 
 
@@ -59,6 +63,37 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _validate_post_request(self) -> bool:
+        """Validate POST request: Content-Type, body size, and origin."""
+        # Check Content-Type
+        content_type = self.headers.get("Content-Type", "")
+        if not content_type.startswith("application/json"):
+            self._json(400, {"error": "Content-Type must be application/json"})
+            return False
+        # Check body size
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            content_length = 0
+        if content_length > MAX_REQUEST_BODY_SIZE:
+            self._json(413, {"error": "Request body too large"})
+            return False
+        # Check Origin/Host for cross-origin protection
+        # Only allow requests from same origin (localhost) or no origin (direct API calls)
+        origin = self.headers.get("Origin", "")
+        host = self.headers.get("Host", "")
+        if origin:
+            # Must be localhost
+            if not (origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:")):
+                self._json(403, {"error": "Cross-origin request forbidden"})
+                return False
+        elif host:
+            # Host header must be localhost
+            if not (host.startswith("127.0.0.1:") or host.startswith("localhost:")):
+                self._json(403, {"error": "Invalid Host header"})
+                return False
+        return True
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
@@ -70,7 +105,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"status": report.status, "components": report.components, "errors": report.errors, "timestamp": report.timestamp})
             return
         if path == "/api/runtime":
-            self._json(200, {"ok": True, "service": "jarvis-frontend", "port": self.server.server_port})
+            self._json(200, {"ok": True, "service": "jarvis-frontend", "port": self.server.server_port, "uiBuild": "2026.10.29-normal-mode-integrated-2"})
             return
         if path == "/api/apps":
             self._json(200, {"apps": self.runtime.apps.catalog()})
@@ -81,6 +116,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._serve_static_file(UI_DIR / path.lstrip("/"))
 
     def do_POST(self) -> None:
+        # Validate request before processing
+        if not self._validate_post_request():
+            return
+            
         parsed = urlparse(self.path)
         # The request body is read ONCE here. With HTTP/1.1 keep-alive an
         # unread body would desynchronise the next request on the same
@@ -107,7 +146,15 @@ class _Handler(BaseHTTPRequestHandler):
             payload = json.loads(body.decode("utf-8"))
             action = str(payload.pop("action", ""))
             result = self.runtime.action(action, payload)
-            self._json(200, {"ok": True, "result": result, "state": self.runtime.snapshot()})
+            # Wrap result in consistent format for backward compatibility
+            if result is not None:
+                # If result already has the expected structure (ok, result, state), return as-is
+                if isinstance(result, dict) and "ok" in result and "result" in result and "state" in result:
+                    self._json(200, result)
+                else:
+                    self._json(200, {"ok": True, "result": result, "state": self.runtime.snapshot()})
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
         except ValueError as exc:
             self._json(400, {"ok": False, "error": str(exc)})
         except Exception as exc:  # noqa: BLE001
@@ -212,7 +259,11 @@ class _Handler(BaseHTTPRequestHandler):
             content_type = content_type + "; charset=utf-8"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
-        self.send_header("Cache-Control", "no-store")
+        # HTML files need stronger cache control for UI updates
+        if filename and filename.endswith(".html"):
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        else:
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

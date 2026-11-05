@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import secrets
 import threading
@@ -107,6 +108,7 @@ class JarvisRuntime:
         self._activation_token = self._load_or_create_activation_token()
         self._resource_stop = threading.Event()
         self._resource_thread: threading.Thread | None = None
+        self.active_mode = "normal"
 
         self.bus.subscribe("LIFECYCLE_INITIALIZING", self._on_lifecycle)
         self.bus.subscribe("LIFECYCLE_READY", self._on_lifecycle)
@@ -247,6 +249,24 @@ class JarvisRuntime:
         engine is connected the response states exactly that instead of
         pretending an answer was produced.
         """
+        # Check for mode change intent first
+        intent = self.parse_mode_intent(text)
+        if intent and intent.get("mode"):
+            mode = intent["mode"]
+            query = intent.get("query", "")
+            result = self.set_mode(mode, query=query)
+            # Return enhanced result for mode changes
+            if result.get("ok"):
+                return {
+                    "ok": True,
+                    "modeActivated": True,
+                    "result": {"modeActivated": True},
+                    "mode": mode,
+                    "modeQuery": query,
+                    "state": result.get("state", {}),
+                }
+            return result
+
         self.bus.publish(Event(topic="USER_MESSAGE", payload={"text": text}, source="runtime"))
         capabilities = self.snapshot()["capabilities"]
         if capabilities.get("thinking"):
@@ -416,6 +436,209 @@ class JarvisRuntime:
             _save_json(BOOKMARKS_FILE, self.bookmarks)
         return {"ok": True}
 
+
+
+    def update_bookmark(self, bookmark_id: str, name: str, url: str) -> dict[str, Any]:
+        if not bookmark_id:
+            raise ValueError("bookmark_update requires 'id'")
+        if not name:
+            raise ValueError("bookmark_update requires 'name'")
+        if not url:
+            raise ValueError("bookmark_update requires 'url'")
+
+        # Check for dangerous protocols before normalizing
+        url_lower = url.lower().strip()
+        dangerous_protocols = ("javascript:", "data:", "file:", "vbscript:", "mailto:")
+        if any(url_lower.startswith(proto) for proto in dangerous_protocols):
+            raise ValueError("bookmark URL must be a plain http(s) website link")
+
+        if "://" not in url:
+            url = "https://" + url
+        if not is_safe_url(url):
+            raise ValueError("bookmark URL must be a plain http(s) website link")
+        with self.lock:
+            bookmark_index = -1
+            for i, b in enumerate(self.bookmarks):
+                if b.get("id") == bookmark_id:
+                    bookmark_index = i
+                    break
+            if bookmark_index == -1:
+                raise ValueError("unknown bookmark id")
+            # Check if another bookmark already has this URL
+            if any(b["url"] == url for i, b in enumerate(self.bookmarks) if i != bookmark_index):
+                raise ValueError("this website is already in Quick Actions")
+            # Normalize URL
+            if "://" not in url:
+                url = "https://" + url
+            if not is_safe_url(url):
+                raise ValueError("bookmark URL must be a plain http(s) website link")
+            # Update the bookmark
+            self.bookmarks[bookmark_index] = {
+                "id": bookmark_id,
+                "name": name[:40],
+                "url": url
+            }
+            _save_json(BOOKMARKS_FILE, self.bookmarks)
+        return {"ok": True, "bookmark": self.bookmarks[bookmark_index]}
+
+    def open_file(self, path: str) -> dict[str, Any]:
+        if not path:
+            raise ValueError("open_file requires 'path'")
+
+        # Resolve path
+        path_obj = Path(path).expanduser().resolve()
+
+        # Check if file exists
+        if not path_obj.exists():
+            raise ValueError(f"file not found: {path}")
+
+        if not path_obj.is_file():
+            raise ValueError(f"path is not a file: {path}")
+
+        # Restrict to allowed directories (prevent arbitrary filesystem access)
+        # Allowed: user's home directory, project directory, and common user folders
+        allowed_roots = [
+            Path.home(),
+            PROJECT_ROOT,
+        ]
+        # Add common user folders on Windows
+        if os.name == "nt":
+            for env_var in ("USERPROFILE", "HOMEDRIVE", "HOMEPATH"):
+                env_path = os.environ.get(env_var)
+                if env_path:
+                    try:
+                        allowed_roots.append(Path(env_path).resolve())
+                    except Exception:
+                        pass
+        # Check if path is under any allowed root
+        path_allowed = any(
+            path_obj.is_relative_to(root) for root in allowed_roots
+        )
+        if not path_allowed:
+            raise ValueError(f"file access denied: path not in allowed directories")
+
+        # Check extension against safe allowlist
+        extension = path_obj.suffix.lower()
+        if not extension:
+            raise ValueError("file has no extension: not allowed")
+
+        # Allowed extensions - non-executable document types
+        allowed_extensions = {
+            # Documents
+            ".txt", ".md", ".pdf", ".doc", ".docx", ".odt", ".rtf", ".tex",
+            # Spreadsheets
+            ".csv", ".xls", ".xlsx", ".ods", ".tsv",
+            # Presentations
+            ".ppt", ".pptx", ".odp",
+            # Images
+            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif", ".webp", ".svg", ".ico",
+            # Audio
+            ".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac",
+            # Video
+            ".mp4", ".avi", ".mkv", ".mov", ".wmv", ".flv", ".webm", ".m4v",
+            # Archives
+            ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2",
+            # Code/Config (viewable, not executable)
+            ".json", ".xml", ".yaml", ".yml", ".ini", ".cfg", ".conf", ".toml",
+            ".log",
+            # Other
+            ".md", ".rst", ".adoc", ".org",
+        }
+
+        if extension not in allowed_extensions:
+            raise ValueError(f"file extension '{extension}' is not allowed")
+
+        # Try to open the file using the OS default application
+        try:
+            if os.name == "nt":  # Windows
+                os.startfile(str(path_obj))
+            else:
+                # Linux/macOS fallback
+                import subprocess
+                subprocess.Popen(["xdg-open", str(path_obj)])
+        except Exception as e:
+            raise ValueError(f"failed to open file: {e}")
+
+        return {"ok": True, "path": str(path_obj)}
+
+    def set_mode(self, mode: str, query: str = "") -> dict[str, Any]:
+        valid_modes = {"normal", "combat", "deep_research"}
+        if mode not in valid_modes:
+            raise ValueError(f"invalid mode: {mode}. Valid modes: {', '.join(valid_modes)}")
+        with self.lock:
+            self.active_mode = mode
+            self._mode_query = query
+        self.bus.publish(Event(topic="MODE_CHANGE", payload={"mode": mode, "query": query}, source="runtime"))
+        return {"ok": True, "result": {"modeActivated": True}, "state": {"activeMode": mode, "modeQuery": query}}
+
+    def exit_mode(self) -> dict[str, Any]:
+        return self.set_mode("normal")
+
+    def activate_mode(self, mode: str, query: str = "") -> dict[str, Any]:
+        """Activate a mode programmatically (used by UI mode buttons)."""
+        return self.set_mode(mode, query=query)
+
+    @staticmethod
+    def parse_mode_intent(text: str) -> dict | None:
+        """Parse natural language text for mode change intent.
+        
+        Returns a dict with 'mode' and 'query' keys, or None if no mode intent detected.
+        """
+        text_lower = text.lower().strip()
+        
+        # First priority: exit/normal phrases (anywhere in text)
+        exit_phrases = [
+            "exit combat mode", "exit deep research mode", "exit combat", "exit research", 
+            "exit mode", "exit_mode", "leave mode", "normal mode", 
+            "back to normal", "return to normal mode"
+        ]
+        for phrase in exit_phrases:
+            pos = text_lower.find(phrase)
+            if pos >= 0:
+                return {"mode": "normal", "query": ""}
+        
+        # Second priority: find last occurring specific mode phrase
+        mode_patterns = [
+            ("combat", ["combat mode", "enter combat", "switch to combat", "combat"]),
+            ("deep_research", ["deep research mode", "deep research", "research mode", "enter research", "switch to research"]),
+        ]
+        
+        last_match = None
+        last_pos = -1
+        matched_mode = None
+        
+        for mode, phrases in mode_patterns:
+            for phrase in phrases:
+                pos = text_lower.rfind(phrase)
+                if pos > last_pos:
+                    last_pos = pos
+                    last_match = phrase
+                    matched_mode = mode
+        
+        if matched_mode is None:
+            return None
+        
+        # Extract query: text after the matched phrase
+        query = ""
+        if last_match and last_pos >= 0:
+            after = text_lower[last_pos + len(last_match):].strip()
+            after = after.lstrip(" ,:;")
+            # Strip common connector words
+            for connector in ("and ", "to ", "for ", "on ", "about "):
+                if after.startswith(connector):
+                    after = after[len(connector):]
+                    break
+            if after:
+                query = text[last_pos + len(last_match):].strip().lstrip(" ,:;")
+                # Apply same connector stripping to original case query
+                for connector in ("and ", "to ", "for ", "on ", "about "):
+                    if query.lower().startswith(connector):
+                        query = query[len(connector):]
+                        break
+        
+        return {"mode": matched_mode, "query": query}
+
+
     def action(self, action: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Execute a UI command. Returns a result dict when an operation ran.
 
@@ -510,6 +733,43 @@ class JarvisRuntime:
             )
         elif action == "bookmark_remove":
             return self.remove_bookmark(str(payload.get("id", "")))
+
+        elif action == "bookmark_update":
+            return self.update_bookmark(
+                str(payload.get("id", "")),
+                str(payload.get("name", "")).strip(),
+                str(payload.get("url", "")).strip(),
+            )
+        elif action == "open_file":
+            return self.open_file(str(payload.get("path", "")).strip())
+        elif action == "set_mode":
+            result = self.set_mode(str(payload.get("mode", "")).strip(), query=str(payload.get("query", "")).strip())
+            if result.get("ok"):
+                return {"ok": True, "modeActivated": True, "result": {"modeActivated": True}, "state": result.get("state", {})}
+            return result
+        elif action == "exit_mode":
+            result = self.set_mode("normal")
+            if result.get("ok"):
+                return {"ok": True, "modeActivated": True, "result": {"modeActivated": True}, "state": result.get("state", {})}
+            return result
+        elif action == "activate_mode":
+            result = self.activate_mode(
+                str(payload.get("mode", "")).strip(),
+                str(payload.get("query", "")).strip(),
+            )
+            if result.get("ok"):
+                return {"ok": True, "modeActivated": True, "result": {"modeActivated": True}, "state": result.get("state", {})}
+            return result
+        elif action == "mode_event":
+            # Handle mode-specific events like combat:command-submit
+            event_type = str(payload.get("event_type", ""))
+            if event_type.startswith("combat:") or event_type.startswith("research:"):
+                # Parse the text from the event payload for mode changes
+                event_payload = payload.get("payload", {})
+                text = str(event_payload.get("text", ""))
+                if text:
+                    return self.send_message(text)
+            return {"ok": True, "modeActivated": False, "state": self.snapshot()}
         elif action in {"panel", "news_filter", "quick_access", "quick_action"}:
             self.bus.publish(Event(topic=action.upper(), payload=payload, source="frontend"))
         else:
@@ -581,4 +841,14 @@ class JarvisRuntime:
                 },
                 "platform": platform.platform(),
                 "startedAt": self.started_at,
+                "activeMode": self.active_mode,
+                "modeQuery": getattr(self, "_mode_query", ""),
+                "modeCapabilities": {
+                    "liveResearch": False
+                }
             }
+
+
+def parse_mode_intent(text: str) -> str | None:
+    """Module-level wrapper for backward compatibility with tests."""
+    return JarvisRuntime.parse_mode_intent(text)

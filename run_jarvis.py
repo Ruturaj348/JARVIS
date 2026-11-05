@@ -27,9 +27,13 @@ def main() -> int:
                              "window. Used for global-hotkey cold start, where "
                              "the native overlay window renders the sidebar "
                              "and the full dashboard must stay hidden.")
+    parser.add_argument("--port", type=int, default=None,
+                        help="HTTP server port (default: 8765)")
     args = parser.parse_args()
 
-    launch(sidebar_only=args.sidebar_only, open_browser=not args.serve_only)
+    from jarvis_frontend.server import DEFAULT_PORT
+    launch(sidebar_only=args.sidebar_only, open_browser=not args.serve_only,
+           port=args.port if args.port is not None else DEFAULT_PORT)
     return 0
 
 
