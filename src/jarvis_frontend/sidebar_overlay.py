@@ -185,6 +185,13 @@ STATE_SHOWING = "SHOWING"
 STATE_VISIBLE = "VISIBLE"
 STATE_HIDING = "HIDING"
 OVERLAY_STATES = (STATE_HIDDEN, STATE_SHOWING, STATE_VISIBLE, STATE_HIDING)
+# Minimized ("minus") sidebar: the page collapses its panel to the 240x56
+# header bar (see .jvs--minimized in sidebar.css). The NATIVE window has to
+# shrink with it, or the user is left with a full-height transparent window
+# covering the desktop (and swallowing clicks). 12px of panel inset on every
+# side -> 264x80.
+COMPACT_WIDTH = 264
+COMPACT_HEIGHT = 80
 # How long the overlay host may stop answering before it is treated as hung
 # and restarted. pywebview creates the WebView2 form on a separate thread,
 # and a slow start-up can leave the host unresponsive for several seconds.
@@ -242,6 +249,9 @@ class SidebarOverlayHost:
         self._page_ready_event = threading.Event()
         self._load_lock = threading.Lock()
         self._work_area_override: Optional[tuple] = None
+        # True while the page shows its collapsed header bar; the window is
+        # resized to COMPACT_WIDTH x COMPACT_HEIGHT for as long as it is set.
+        self._compact = False
         self._server: ThreadingHTTPServer | None = None
         self._last_timings: dict = {}
         self._last_state_signature = None
@@ -290,6 +300,10 @@ class SidebarOverlayHost:
             left, top, right, bottom = self._default_work_area()
         width = min(self.width, max(240, right - left))
         height = bottom - top
+        if self._compact:
+            # Collapsed sidebar: a small bar at the same right edge.
+            width = min(COMPACT_WIDTH, width)
+            height = min(COMPACT_HEIGHT, height)
         return right - width, top, width, height
 
     @staticmethod
@@ -407,10 +421,13 @@ class SidebarOverlayHost:
             it.
 
         The overlay host owns the native window: it is shown with Win32
-        (ShowWindow) only when it is asked to be, and it carries
-        WS_EX_NOACTIVATE so it can never take the focus. The transparency
-        hack pywebview needs is preserved (the form is shown once with
-        opacity 0), it is just never activated and never left visible.
+        (ShowWindow) only when it is asked to be, and it is shown WITHOUT
+        activation (SW_SHOWNA) so opening it never steals focus. It is
+        still activatable on purpose: the user's click focuses the window,
+        which is what lets WebView2 receive the keyboard and type. The
+        transparency hack pywebview needs is preserved (the form is shown
+        once with opacity 0), it is just never activated and never left
+        visible.
         """
         try:
             from webview.platforms import edgechromium
@@ -522,25 +539,28 @@ class SidebarOverlayHost:
             log_note("frame_inset_failed", error=repr(exc))
             return 0
 
-    def _apply_no_activate(self) -> bool:
-        """Make the overlay refuse activation (WS_EX_NOACTIVATE).
+    def _apply_activatable(self) -> bool:
+        """Keep the overlay activatable by a user click.
 
-        The overlay must never take focus away from the user's
-        application: a focused overlay changes the foreground window and
-        breaks the window-arrangement contract. Returns True when the
-        extended style was applied.
+        Opening the overlay still never steals focus (it is shown with
+        ``SW_SHOWNA`` and positioned with ``SWP_NOACTIVATE``), but the
+        window itself must NOT carry ``WS_EX_NOACTIVATE``: with that style
+        the window can never become foreground, so WebView2 never receives
+        OS keyboard focus and typing goes to whatever app was active
+        before. Clearing it lets the user's click focus the overlay and
+        type normally. Returns True when the window is activatable.
         """
         hwnd = self._handle()
         if not hwnd:
             return False
         try:
             style = _GetWindowLongW(wt_hwnd(hwnd), GWL_EXSTYLE)
-            if not (style & WS_EX_NOACTIVATE):
+            if style & WS_EX_NOACTIVATE:
                 _SetWindowLongW(wt_hwnd(hwnd), GWL_EXSTYLE,
-                                style | WS_EX_NOACTIVATE)
+                                style & ~WS_EX_NOACTIVATE)
             return True
         except Exception as exc:
-            log_note("no_activate_failed", error=repr(exc))
+            log_note("activatable_failed", error=repr(exc))
             return False
 
     def _apply_placement(self, show: bool = True) -> None:
@@ -571,10 +591,11 @@ class SidebarOverlayHost:
                 log_note("placement_skipped", reason="native window not created yet")
                 return
 
-            # The overlay must never take focus away from the user's app.
-            applied = self._apply_no_activate()
+            # The overlay stays activatable so a user click can focus it
+            # and type; showing it never activates it (SW_SHOWNA below).
+            applied = self._apply_activatable()
             if not applied:
-                log_note("no_activate_not_applied", hwnd=hwnd)
+                log_note("activatable_not_applied", hwnd=hwnd)
 
             # SetWindowPos is SYNCHRONOUS with the window's own thread:
             # it waits for the GUI thread to process the position
@@ -753,7 +774,10 @@ class SidebarOverlayHost:
             t_place = time.monotonic()
             try:
                 # Position first (while still hidden) so the sidebar can
-                # never appear at a stale position for one frame.
+                # never appear at a stale position for one frame. A show
+                # always starts expanded, even if the previous session
+                # ended minimized.
+                self._compact = False
                 self._apply_placement(show=False)
             except Exception as exc:
                 log_note("apply_placement_on_show_failed", error=repr(exc))
@@ -828,6 +852,7 @@ class SidebarOverlayHost:
         try:
             t_hide = time.monotonic()
             hidden = self._native_hide()
+            self._compact = False
             timings["hide_ms"] = int((time.monotonic() - t_hide) * 1000)
             timings["native_visible"] = self._native_visible()
             if not hidden:
@@ -895,6 +920,40 @@ class SidebarOverlayHost:
         self._page_open = open_
         log_note("page_state", ready=ready, open=open_)
         return {"ok": True, "ready": self._page_ready, "open": self._page_open}
+
+    def _cmd_compact(self, body: bytes) -> dict:
+        """Shrink the native window to the minimized header bar, or restore it.
+
+        The page's minus button collapses only the HTML panel; without this
+        the native window kept its full height and stayed on screen as an
+        invisible, click-blocking sheet. Body: {"compact": true|false}.
+        """
+        try:
+            payload = json.loads(body.decode("utf-8")) if body else {}
+        except Exception as exc:
+            return {"ok": False, "error": repr(exc)}
+        if not isinstance(payload, dict):
+            return {"ok": False, "error": "expected a JSON object"}
+        compact = bool(payload.get("compact", True))
+        self._compact = compact
+        if self.state() != STATE_VISIBLE:
+            log_note("compact_deferred", compact=compact, state=self.state())
+            return {"ok": True, "compact": compact, "visible": False}
+        self._apply_placement(show=True)
+        rect = self._current_rect()
+        log_note("compact", compact=compact, rect=rect)
+        return {"ok": True, "compact": compact, "visible": True, "rect": rect}
+
+    def _current_rect(self) -> Optional[list]:
+        """The window's current [x, y, width, height] in device pixels."""
+        hwnd = self._handle()
+        if not hwnd:
+            return None
+        rect = wintypes.RECT()
+        if _GetWindowRect(wt_hwnd(hwnd), ctypes.byref(rect)):
+            return [rect.left, rect.top,
+                    rect.right - rect.left, rect.bottom - rect.top]
+        return None
 
 
     def _cmd_geometry(self) -> dict:
@@ -1061,6 +1120,8 @@ class SidebarOverlayHost:
                     self._reply(200, host._cmd_place(body))
                 elif self.command == "POST" and path == "/pagestate":
                     self._reply(200, host._cmd_pagestate(body))
+                elif self.command == "POST" and path == "/compact":
+                    self._reply(200, host._cmd_compact(body))
                 elif self.command == "POST" and path == "/quit":
                     self._reply(200, host._cmd_quit())
                 elif self.command == "GET" and path == "/state":
@@ -1109,8 +1170,9 @@ class SidebarOverlayHost:
         becomes visible.
 
         Two things have to happen here:
-          * ``WS_EX_NOACTIVATE`` — the overlay must never take focus away
-            from the user's application.
+          * no ``WS_EX_NOACTIVATE`` —             the window stays activatable so a user
+            click can focus it and type. Opening still never steals focus
+            because the window is shown with SW_SHOWNA.
           * ``AutoScaleMode = None`` — pywebview creates the form with
             ``AutoScaleMode.Dpi`` and sizes it as ``width * dpi_scale``.
             When the form is later shown, WinForms re-applies that scale to
@@ -1138,8 +1200,8 @@ class SidebarOverlayHost:
                     log_note("autoscale_disable_failed", error=repr(exc))
         except Exception as exc:
             log_note("before_show_failed", error=repr(exc))
-        no_activate = self._apply_no_activate()
-        log_note("no_activate_applied", applied=no_activate,
+        activatable = self._apply_activatable()
+        log_note("activatable_applied", applied=activatable,
                  hwnd=self._hwnd,
                  elapsed_ms=int((time.monotonic() - t0) * 1000))
         self._form_ready.set()

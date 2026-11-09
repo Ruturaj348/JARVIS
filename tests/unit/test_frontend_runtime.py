@@ -41,3 +41,13 @@ def test_runtime_task_events_persist(tmp_path, monkeypatch):
     runtime = JarvisRuntime()
     runtime.update_task_event("taskAdd", {"date": "2026-10-08", "task": {"id": "t1", "title": "Test", "done": False}})
     assert runtime.snapshot()["tasks"]["2026-10-08"][0]["id"] == "t1"
+
+
+def test_load_json_accepts_utf8_bom_settings(tmp_path):
+    import json
+    from jarvis_frontend.runtime import _load_json
+
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_bytes(b"\xef\xbb\xbf" + json.dumps({"mic": True}).encode("utf-8"))
+
+    assert _load_json(settings_file, {"mic": False}) == {"mic": True}

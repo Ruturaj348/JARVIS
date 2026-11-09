@@ -405,3 +405,60 @@
   border-top: 1px solid var(--line-soft);
   margin-top: 5px;
 }
+
+/* ---------- Voice Session (Stage 2.0) ---------- */
+.voice-session-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 16px;
+  margin-left: 8px;
+  padding: 0 6px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border-radius: 4px;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.voice-session-badge.arming { color: #fcd34d; border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.15); }
+.voice-session-badge.listening { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.15); }
+.voice-session-badge.transcribing { color: #a78bfa; border-color: rgba(167, 139, 250, 0.5); background: rgba(167, 139, 250, 0.15); }
+.voice-session-badge.processing { color: #7dd3fc; border-color: rgba(34, 211, 238, 0.5); background: rgba(34, 211, 238, 0.15); }
+.voice-session-badge.ready { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.15); }
+.voice-session-badge.speaking { color: #fbcfe8; border-color: rgba(244, 114, 182, 0.5); background: rgba(244, 114, 182, 0.15); }
+.voice-session-badge.cancelling { color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.15); }
+.voice-session-badge.completed { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.15); }
+.voice-session-badge.error { color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.15); }
+
+.voice-state-row {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.voice-state-row:last-child { border-bottom: none; }
+.voice-state-label {
+  flex: none;
+  width: 100px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.voice-state-value {
+  flex: 1;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voice-state-value.voice-error.has-error { color: #fca5a5; }
+.voice-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}

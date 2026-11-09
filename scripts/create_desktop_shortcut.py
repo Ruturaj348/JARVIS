@@ -11,15 +11,15 @@ creating duplicates.
 Icon
 ----
 The icon is YOUR image, converted to a multi-resolution Windows .ico inside
-the project (``src/jarvis_frontend/ui/assets/``), so the shortcut never
+the project (``assets/icon/``), so the shortcut never
 depends on a temporary download or a path that may move.
 
 Where to put your image
 -----------------------
-Drop it in ``src/jarvis_frontend/ui/assets/`` as any of
+Drop it in ``assets/icon/`` as any of
 ``jarvis.png`` / ``jarvis.jpg`` / ``jarvis.jpeg`` / ``jarvis.webp`` /
 ``jarvis.bmp`` (or pass ``--icon <path>``). This script converts it to
-``src/jarvis_frontend/ui/assets/jarvis.ico``.
+``assets/icon/Jarvis.ico``.
 
 If NO icon image can be found the script fails loudly and creates NOTHING:
 an unrelated substitute icon is never silently used.
@@ -44,8 +44,8 @@ except Exception:                                   # pragma: no cover
     _win32com_client = None
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-ASSETS_DIR = PROJECT_ROOT / "src" / "jarvis_frontend" / "ui" / "assets"
-ICON_OUTPUT = ASSETS_DIR / "jarvis.ico"
+ASSETS_DIR = PROJECT_ROOT / "assets" / "icon"
+ICON_OUTPUT = ASSETS_DIR / "Jarvis.ico"
 SHORTCUT_NAME = "JARVIS"
 DASHBOARD_SCRIPT = PROJECT_ROOT / "scripts" / "open_dashboard.py"
 
@@ -187,8 +187,15 @@ def create_shortcut(icon_path: Path, shortcut_name: str = SHORTCUT_NAME) -> Path
     target = shortcut_name if str(shortcut_name).lower().endswith(".lnk") else f"{shortcut_name}.lnk"
     lnk = desktop / target
 
+    venv_pythonw = PROJECT_ROOT / ".venv" / "Scripts" / "pythonw.exe"
+    venv_python = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
     pythonw = Path(sys.executable).with_name("pythonw.exe")
-    target_exe = str(pythonw) if pythonw.exists() else sys.executable
+    if venv_pythonw.is_file():
+        target_exe = str(venv_pythonw)
+    elif venv_python.is_file():
+        target_exe = str(venv_python)
+    else:
+        target_exe = str(pythonw) if pythonw.exists() else sys.executable
 
     shell = _win32com_client.Dispatch("WScript.Shell")
     shortcut = shell.CreateShortcut(str(lnk))
@@ -270,11 +277,21 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("icon source : none supplied by the user")
             print(f"icon output : {icon} (generated JARVIS icon, multi-resolution)")
     except Exception as exc:
-        # Last resort: a real, standard Windows icon so the shortcut is
-        # never broken and never points at a missing file.
-        icon = Path(FALLBACK_ICON)
-        print(f"NOTE: icon generation failed ({exc}); using the standard")
-        print(f"      Windows application icon {FALLBACK_ICON},{FALLBACK_ICON_INDEX}.")
+        # If generation fails, try bundled icons as a fallback
+        bundled_icons = (
+            PROJECT_ROOT / "assets" / "icon" / "Jarvis.ico",
+            PROJECT_ROOT / "assets" / "icons" / "Jarvis.ico",
+        )
+        bundled_ico = next((candidate for candidate in bundled_icons if candidate.is_file()), None)
+        if bundled_ico is not None:
+            icon = bundled_ico
+            print(f"icon source : {icon} (bundled JARVIS icon, generation failed)")
+        else:
+            # Last resort: a real, standard Windows icon so the shortcut is
+            # never broken and never points at a missing file.
+            icon = Path(FALLBACK_ICON)
+            print(f"NOTE: icon generation failed ({exc}); using the standard")
+            print(f"      Windows application icon {FALLBACK_ICON},{FALLBACK_ICON_INDEX}.")
         if not icon_source:
             pass
 

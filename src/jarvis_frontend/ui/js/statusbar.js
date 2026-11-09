@@ -53,19 +53,16 @@
       if (shareBtn) {
         shareBtn.addEventListener('click', function () {
           J.Bridge.send(J.Bridge.EVENTS.SCREEN_SHARE, { requested: true, source: 'ui' });
-          J.Toast.show('Screen capture opens only after you choose a display or window; the stream is not sent to an AI engine in this build.', 'warn');
+          J.Toast.show('Screen sharing runs in the JARVIS host. No integration is connected in this demo.', 'warn');
         });
       }
       if (splitBtn) {
         splitBtn.addEventListener('click', function () {
-          J.Bridge.send(J.Bridge.EVENTS.SPLIT_SCREEN, { requested: true, source: 'ui' });
+          J.Toast.show('Split screen is a JARVIS host feature and is not available in standalone mode.', 'warn');
         });
       }
 
       this.initBattery();
-      var runtimeState = J.Bridge && J.Bridge.lastState ? J.Bridge.lastState : {};
-      this.setScreenShare(!!runtimeState.screenShare);
-      this.setSplitScreen(!!runtimeState.splitScreen);
       this.onState(J.State.state);
     },
 
@@ -93,18 +90,6 @@
       };
       voiceEl.textContent = map[status] || status;
       updateWaves(status === 'listening');
-    },
-
-    setScreenShare: function (active) {
-      if (shareVal) shareVal.textContent = active ? 'On (local capture)' : 'Off';
-      var btn = U.byId('sbShareBtn');
-      if (btn) btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    },
-
-    setSplitScreen: function (active) {
-      if (splitVal) splitVal.textContent = active ? 'Requested' : 'Off';
-      var btn = U.byId('sbSplitBtn');
-      if (btn) btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     },
 
     /* Real battery reading when the browser exposes it; otherwise an honest

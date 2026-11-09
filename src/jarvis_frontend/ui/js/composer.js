@@ -16,10 +16,9 @@
   var U = J.utils;
 
   var logEl, formEl, inputEl, sendBtn, micBtn;
+  var MAX_LOG_ROWS = 120;
 
-  function pushRow(kind, text, demoTag) {
-    if (!logEl) return;
-    logEl.hidden = false;
+  function buildRow(kind, text, demoTag) {
     var who = U.el('span', { class: 'msg-who', text: kind === 'user' ? 'You' : 'JARVIS' });
     var p = U.el('p');
     if (demoTag) {
@@ -28,9 +27,63 @@
     } else {
       p.textContent = text;
     }
-    logEl.appendChild(U.el('div', { class: 'msg-row msg-' + kind }, who, p));
-    while (logEl.children.length > 30) logEl.removeChild(logEl.firstChild);
+    return U.el('div', { class: 'msg-row msg-' + kind }, who, p);
+  }
+
+  function trimLog() {
+    while (logEl.children.length > MAX_LOG_ROWS) logEl.removeChild(logEl.firstChild);
+  }
+
+  function pushRow(kind, text, demoTag) {
+    if (!logEl) return;
+    logEl.hidden = false;
+    logEl.appendChild(buildRow(kind, text, demoTag));
+    trimLog();
     logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function rowKind(role) {
+    return role === 'user' ? 'user' : 'jarvis';
+  }
+
+  /* Replace the visible log with a stored conversation. */
+  function loadConversation(messages) {
+    if (!logEl) return;
+    logEl.innerHTML = '';
+    var list = Array.isArray(messages) ? messages : [];
+    list.forEach(function (m) {
+      if (!m || typeof m.text !== 'string') return;
+      logEl.appendChild(buildRow(rowKind(m.role), m.text, false));
+    });
+    logEl.hidden = list.length === 0;
+    trimLog();
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  /* Insert older messages above what is already shown. */
+  function prependConversation(messages) {
+    if (!logEl) return;
+    var list = Array.isArray(messages) ? messages : [];
+    if (!list.length) return;
+    var before = logEl.scrollHeight;
+    var fragment = document.createDocumentFragment();
+    list.forEach(function (m) {
+      if (!m || typeof m.text !== 'string') return;
+      fragment.appendChild(buildRow(rowKind(m.role), m.text, false));
+    });
+    logEl.insertBefore(fragment, logEl.firstChild);
+    logEl.hidden = false;
+    trimLog();
+    logEl.scrollTop += (logEl.scrollHeight - before);
+  }
+
+  function clearConversation() {
+    if (!logEl) return;
+    logEl.innerHTML = '';
+    logEl.hidden = true;
+    logEl.scrollTop = 0;
+    var earlier = U.byId('composerLoadEarlier');
+    if (earlier) earlier.hidden = true;
   }
 
   /* ------------------------------------------------------------ responder */
@@ -133,6 +186,7 @@
       pushRow('jarvis', text.slice(0, 2000), !!resp.demo);
       this._unlock();
       J.State.set('completed');
+      if (J.Bridge.hostAvailable && J.Sessions && J.Sessions.refreshSoon) J.Sessions.refreshSoon();
       var self = this;
       if (this.readyTimer) clearTimeout(this.readyTimer);
       this.readyTimer = setTimeout(function () {
@@ -231,4 +285,7 @@
   J.DemoResponder = DemoResponder;
   J.Composer = Composer;
   J.Composer._pushRow = pushRow; /* shared with voice.js for interim display */
+  J.Composer.loadConversation = loadConversation;
+  J.Composer.prependConversation = prependConversation;
+  J.Composer.clearConversation = clearConversation;
 })();

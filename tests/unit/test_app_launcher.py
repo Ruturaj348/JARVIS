@@ -40,6 +40,9 @@ def test_catalog_lists_supported_apps():
 
 
 def test_launch_verified_by_pid(monkeypatch):
+    # This test exercises launch verification, not whether Windows Notepad is
+    # installed on the host running pytest.
+    monkeypatch.setattr(apps, "_resolve_windows_exe", lambda name: f"C:\\Windows\\System32\\{name}")
     monkeypatch.setattr(apps._ProcessProbes, "pid_alive", staticmethod(lambda pid: True))
     result = _launcher().launch("notepad")
     assert result.ok is True
@@ -61,6 +64,7 @@ def test_launch_missing_app_reports_not_found(monkeypatch):
 
 
 def test_launch_failure_is_reported_not_faked(monkeypatch):
+    monkeypatch.setattr(apps, "_resolve_windows_exe", lambda name: f"C:\\Windows\\System32\\{name}")
     monkeypatch.setattr(apps._ProcessProbes, "pid_alive", staticmethod(lambda pid: False))
     monkeypatch.setattr(apps, "_visible_windows", lambda: [])
     result = _launcher(verify_timeout=0.01).launch("notepad")
@@ -70,6 +74,7 @@ def test_launch_failure_is_reported_not_faked(monkeypatch):
 
 def test_launch_verified_by_window_title(monkeypatch):
     # Spawned pid exits (delegation) but a real window appears.
+    monkeypatch.setattr(apps, "_resolve_windows_exe", lambda name: f"C:\\Windows\\System32\\{name}")
     monkeypatch.setattr(apps._ProcessProbes, "pid_alive", staticmethod(lambda pid: False))
     monkeypatch.setattr(apps, "_visible_windows", lambda: [("Calculator", "ApplicationFrameWindow")])
     result = _launcher().launch("calculator")
@@ -78,6 +83,12 @@ def test_launch_verified_by_window_title(monkeypatch):
 
 
 def test_launch_verified_by_class_delta(monkeypatch):
+    from dataclasses import replace
+    monkeypatch.setattr(apps, "APP_CATALOG", tuple(
+        replace(spec, resolve=lambda: r"C:\Windows\explorer.exe")
+        if spec.app_id == "explorer" else spec
+        for spec in apps.APP_CATALOG
+    ))
     monkeypatch.setattr(apps._ProcessProbes, "pid_alive", staticmethod(lambda pid: False))
     state = {"windows": [("old", "CabinetWClass")]}
 

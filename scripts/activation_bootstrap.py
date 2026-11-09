@@ -26,7 +26,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 RUN_SCRIPT = ROOT / "run_jarvis.py"
 ACTIVATION_SCRIPT = SRC / "jarvis_frontend" / "activation.py"
-UI_BUILD_ID = "2026.10.29-normal-mode-integrated-2"
+UI_BUILD_ID = "2026.11.09-version-0.2.3"
 LOG_DIR = ROOT / "logs"
 LOG_FILE = LOG_DIR / "activation_bootstrap.log"
 DEFAULT_PORT = 8765
@@ -111,7 +111,7 @@ def _run_activation_check(port: int, timeout: float = 4.0) -> tuple[bool, bool]:
             runtime_matches = status.get("jarvis_runtime", {}).get("healthy", False)
         except (json.JSONDecodeError, IndexError, KeyError):
             # Fallback to old string matching for backward compatibility
-            resident = "RUNNING (owns Ctrl+Shift+Space)" in output
+            resident = "RUNNING (owns Ctrl+Space)" in output
             runtime_matches = f"healthy on 127.0.0.1:{port}" in output
         _log("activation_check", returncode=result.returncode, port=port,
              resident=resident, runtime_matches=runtime_matches, output=output[-1200:])
@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         resident, activation_ok = _run_activation_check(args.port)
         ok = runtime_healthy(args.port) and activation_ok
-        print("JARVIS runtime + Ctrl+Shift+Space activation: " + ("READY" if ok else "NOT READY"))
+        print("JARVIS runtime + Ctrl+Space activation: " + ("READY" if ok else "NOT READY"))
         return 0 if ok else 1
     if args.activation_only:
         ready = runtime_healthy(args.port)
@@ -274,10 +274,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         ok = ensure_runtime_ready(port=args.port) and ensure_activation_resident(runtime_ready=True, port=args.port)
     if not ok:
-        message = "JARVIS could not start the global Ctrl+Shift+Space component. Check that Python and dependencies are installed and that another app is not using Ctrl+Shift+Space."
+        message = "JARVIS could not start the global Ctrl+Space component. Check that Python and dependencies are installed and that another app is not using Ctrl+Space."
         _show_error(message)
         return 1
-    print("JARVIS runtime is ready. Global Ctrl+Shift+Space activation is running.")
+    print("JARVIS runtime is ready. Global Ctrl+Space activation is running.")
     return 0
 
 

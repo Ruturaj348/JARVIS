@@ -101,15 +101,18 @@
 
 /* ---------- header ---------- */
 .jvs__header {
+  box-sizing: border-box;
   flex: none;
-  display: flex;
+  min-height: 62px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 14px 14px 12px;
+  column-gap: 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid rgba(148, 170, 205, 0.12);
 }
-.jvs-logo { flex: none; display: block; }
-.jvs__titlewrap { flex: 1; min-width: 0; }
+.jvs-logo { box-sizing: border-box; flex: none; display: block; width: 34px; height: 34px; }
+.jvs__titlewrap { min-width: 0; align-self: center; }
 .jvs__titlerow { display: flex; align-items: center; gap: 8px; }
 .jvs__title {
   font: 700 15px var(--jvs-font);
@@ -124,16 +127,45 @@
 .jvs__status { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
 .jvs__statusdot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; flex: none; }
 .jvs__statuslabel { font: 500 11px var(--jvs-font); color: var(--jvs-text-faint); }
-.jvs__wincontrols { flex: none; display: flex; gap: 4px; }
+.jvs__wincontrols {
+  box-sizing: border-box;
+  justify-self: end;
+  align-self: center;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+}
 .jvs__iconbtn {
-  width: 28px; height: 28px; border: 0; border-radius: 8px;
-  background: transparent; color: var(--jvs-text-dim);
-  display: grid; place-items: center; cursor: pointer; transition: 0.15s;
+  appearance: none;
+  box-sizing: border-box;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jvs-text-dim);
+  line-height: 0;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 .jvs__iconbtn:hover { background: rgba(148, 170, 205, 0.12); color: var(--jvs-text); }
+.jvs__iconbtn:active { transform: scale(0.94); }
+.jvs__iconbtn:focus-visible { outline: 2px solid var(--jvs-accent-strong); outline-offset: 2px; }
 .jvs__iconbtn[aria-pressed="true"] { color: var(--jvs-accent-strong); }
-.jvs__iconbtn--close:hover { color: var(--jvs-danger); }
-.jvs-ic { display: block; }
+.jvs__iconbtn--close { color: var(--jvs-text-dim); }
+.jvs__iconbtn--close:hover { background: rgba(255, 82, 100, 0.16); color: var(--jvs-danger); }
+.jvs__iconbtn--close .jvs-ic { width: 16px; height: 16px; }
+.jvs-ic { display: block; flex: none; }
 
 /* ---------- tabs ---------- */
 .jvs__tabs {

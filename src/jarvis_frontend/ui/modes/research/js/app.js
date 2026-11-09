@@ -353,6 +353,49 @@
   /* ================= chrome wiring ================= */
 
   function wireChrome() {
+    // Shared JARVIS microphone. The parent dashboard owns the only physical
+    // audio stream; this iframe only requests it and receives transcripts.
+    var researchVoiceButton = document.getElementById('btnResearchVoice');
+    if (researchVoiceButton) {
+      researchVoiceButton.addEventListener('click', function () {
+        if (window.parent === window) {
+          toast('Use the JARVIS dashboard to access the shared microphone.', 'warn');
+          return;
+        }
+        try {
+          window.parent.postMessage({
+            source: 'jarvis-deep-research-ui',
+            type: 'jarvis:voice-toggle',
+            payload: { mode: 'deep_research' }
+          }, window.location.origin);
+        } catch (err) {
+          toast('Could not reach the JARVIS voice controller: ' + (err.message || err), 'error');
+        }
+      });
+    }
+    window.addEventListener('message', function (event) {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      var message = event.data;
+      if (!message || message.source !== 'jarvis-runtime' || message.type !== 'jarvis:voice-state') return;
+      var payload = message.payload || {};
+      if (researchVoiceButton) {
+        researchVoiceButton.setAttribute('aria-pressed', payload.active ? 'true' : 'false');
+        researchVoiceButton.textContent = payload.active ? '■ Stop voice' : '🎙 Voice';
+      }
+      if (payload.error) {
+        toast('Voice unavailable: ' + payload.error, 'error');
+        return;
+      }
+      if (payload.transcript) {
+        var researchInput = document.getElementById('researchInput');
+        if (researchInput) {
+          researchInput.value = String(payload.command || payload.transcript).slice(0, 2000);
+          researchInput.focus();
+          toast('Voice query captured. Review it and select Start research. The current research transport is demonstration-only.', 'accent');
+        }
+      }
+    });
+
     // Clock
     var clock = document.getElementById('clock');
     function tickClock() { clock.textContent = D.formatClock(new Date()); }

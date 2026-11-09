@@ -923,7 +923,7 @@ def test_hotkey_registration_success_records_the_real_id(tmp_path, monkeypatch):
 
     assert seen["hwnd"] == 99
 
-    assert seen["modifiers"] == act.MOD_CONTROL | act.MOD_SHIFT | act.MOD_NOREPEAT
+    assert seen["modifiers"] == act.MOD_CONTROL | act.MOD_NOREPEAT
 
     assert seen["vk"] == act.VK_SPACE
 

@@ -259,7 +259,8 @@
       var now = Date.now();
       if (now - lastOpenAt < 500) return; /* swallow the click that precedes a dblclick */
       lastOpenAt = now;
-      J.Bridge.send(J.Bridge.EVENTS.URL_OPEN, { url: it.url, label: it.name, source: 'website-shortcut' });
+      window.open(it.url, '_blank', 'noopener');
+      J.Toast.show('Opening ' + it.name + ' in a new tab...', 'info');
     },
 
     _confirmRemove: function (id) {

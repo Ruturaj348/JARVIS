@@ -232,6 +232,17 @@
     T.assertEqual(panel().classList.contains('jvs--minimized'), false, 'restored');
   });
 
+  addTest('clicking the minimized header bar restores the sidebar', function () {
+    var api = init();
+    api.open();
+    api.minimize();
+    T.assert(panel().classList.contains('jvs--minimized'), 'minimized');
+    bed.querySelector('.jvs__header').click();
+    T.assertEqual(panel().classList.contains('jvs--minimized'), false,
+                  'header click restored');
+    T.assert(api.isOpen(), 'still open');
+  });
+
   addTest('pre-init calls are buffered and applied after init', function () {
     SB.destroy();
     bed.innerHTML = '';
@@ -365,6 +376,24 @@
     var hides = commands.filter(function (c) { return c[0] === 'hide_sidebar'; });
     T.assertEqual(hides.length, 1, 'closing twice must not re-send hide');
     removeStubRuntime();
+  });
+
+  addTest('× close hides the window even when the runtime bridge is down', function () {
+    var hides = 0;
+    if (global.JARVIS_BRIDGE) delete global.JARVIS_BRIDGE;
+    installStubRuntime({ state: { lifecycle: 'RUNNING', apps: [], tasks: {} } }, true);
+    global.JARVIS_HOST = {
+      hide: function () { hides += 1; return Promise.resolve(true); }
+    };
+    var api = global.JARVIS_SIDEBAR;
+    api.open();
+    api.close();
+    return Promise.resolve().then(function () { return null; }).then(function () {
+      T.assertEqual(hides, 1, 'host hide fallback used exactly once');
+      T.assertEqual(api.isOpen(), false, 'panel hidden locally');
+      delete global.JARVIS_HOST;
+      removeStubRuntime();
+    });
   });
 
   /* ---------- run ---------- */

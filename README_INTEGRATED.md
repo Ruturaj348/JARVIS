@@ -66,6 +66,12 @@ python -B src/jarvis_frontend/activation.py --stop
 
 **Cold-start test**: With no JARVIS runtime running, start the resident component (`start_jarvis_activation.bat`), press Ctrl+Space in Notepad/Chrome → JARVIS launches, sidebar opens. Press again → sidebar closes.
 
+## Combat Mode and Deep Research Mode
+
+The main UI includes separate **Combat Mode** and **Deep Research Mode** launchers. Typing `Combat mode` or `Deep research mode` in the JARVIS sidebar chat activates the corresponding interface; typing a mode phrase in either mode's command/query field can switch modes too. `Normal mode`, `Exit combat mode`, or `Exit deep research mode` returns to Normal Mode. Browser SpeechRecognition can recognize these phrases while the user has explicitly enabled microphone access and started listening; the voice listener stays active across mode changes and the mode overlay displays a **VOICE ON · STOP** control. This is not an offline wake-word recognizer and browser speech may use a browser-provided service.
+
+The supplied mode UIs are hosted locally inside the existing JARVIS shell and communicate through a same-origin bridge and the runtime's mode state. Their built-in task and research progress flows are **demonstrations**: this codebase still has no real LLM/reasoning engine, live research/source-verification engine, or desktop task-execution engine. The UI labels this limitation and does not grant iframe events OS-command privileges. See `docs/COMBAT_AND_DEEP_RESEARCH_MODES.md` for details.
+
 ## UI source
 
 The production UI is `src/jarvis_frontend/ui/index.html` and is derived from the supplied JARVIS full-screen UI source.
@@ -77,20 +83,27 @@ Runtime state is kept in `data/settings.json` and `data/tasks.json` and is local
 ## Verification
 
 ```bash
-# Full test suite (165 tests, run twice)
+# Full Python test suite
 python -m pytest tests/unit tests/integration -q
 
-# Architecture boundary audit (0 issues)
+# Architecture boundary audit (expected: 0 issues)
 python scripts/audit_boundaries.py
 
-# Cold-start end-to-end (real SendInput Ctrl+Space)
-python tools/verify_cold_start.py
-
-# Real global hotkey test (SendInput injection)
-python tools/verify_global_hotkey.py
-
-# Boundary audit
-python scripts/audit_boundaries.py
+# Combat UI static verification
+node src/jarvis_frontend/ui/modes/combat/tests/verify-static.js
 ```
 
-All 165 tests pass, boundary audit clean, cold-start end-to-end PASS.
+Verification performed for this integrated package in the Linux build environment:
+
+- Mode and HTTP integration tests: **8 passed**.
+- Full Python suite: **140 passed, 5 failed, 5 skipped**. The five failures are Windows-specific launcher/browser-discovery tests whose Windows executable paths are unavailable in this Linux environment. Run the full suite on the target Windows machine before treating those platform-specific checks as passed.
+- Architecture boundary audit: **0 issues**.
+- Combat UI static verification: **71 checks passed**.
+- JavaScript syntax checks passed for modified scripts and inline main-page scripts.
+- Full interactive browser validation could not be completed in this environment because Chromium blocked navigation to the test pages/local test server. Verify the visual flow on the target Windows Chrome/Edge/WebView2 setup.
+
+---
+
+## Latest Normal Mode integration update
+
+For the current served UI, correct build marker, verification results, Ctrl+Space acceptance limits, and Kilo shortcut setup steps, read `START_HERE.md`, `NORMAL_MODE_INTEGRATION_REPORT.md`, and `KILO_SHORTCUT_PROMPT.md`. The latest entry point is the file at `src/jarvis_frontend/ui/index.html`; older status/report counts elsewhere in this repository are historical snapshots and are superseded by `NORMAL_MODE_INTEGRATION_REPORT.md`.

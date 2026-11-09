@@ -30,6 +30,7 @@ def test_launcher_source_has_no_fullscreen_flag():
 def test_chrome_is_preferred_over_edge(monkeypatch):
     # Every known-location file exists and shutil.which finds nothing:
     # the first candidate (Chrome) must win.
+    monkeypatch.setattr(apps.os, "name", "nt")
     monkeypatch.setattr(Path, "exists", lambda self: True)
     monkeypatch.setattr(apps.shutil, "which", lambda name: None)
     browser = apps.find_browser()
@@ -38,6 +39,7 @@ def test_chrome_is_preferred_over_edge(monkeypatch):
 
 
 def test_edge_used_when_chrome_absent(monkeypatch):
+    monkeypatch.setattr(apps.os, "name", "nt")
     monkeypatch.setattr(Path, "exists", lambda self: False)
     monkeypatch.setattr(apps.shutil, "which", lambda name: None)
     assert apps.find_browser() is None

@@ -51,7 +51,8 @@
     function go() {
       var q = input.value.trim();
       if (!q) { input.focus(); return; }
-      J.Bridge.send(J.Bridge.EVENTS.URL_OPEN, { url: 'https://www.google.com/search?q=' + encodeURIComponent(q), label: 'Google Search', source: 'quick-search' });
+      window.open('https://www.google.com/search?q=' + encodeURIComponent(q), '_blank', 'noopener');
+      J.Toast.show('Search opened in a new tab.', 'success');
       J.Dialogs.close();
     }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -229,12 +230,22 @@
   function settingsDialog() {
     var v = J.Settings.values;
 
-    function check(key, title, sub) {
+    function syncSetting(key, value) {
+      if (!J.Bridge || !J.Bridge.hostAvailable) return;
+      fetch('/api/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'settings', key: key, value: value })
+      }).catch(function () { /* host is optional; local preference still applies */ });
+    }
+
+    function check(key, title, sub, sync) {
       var cb = U.el('input', { type: 'checkbox' });
       cb.checked = !!v[key];
       cb.addEventListener('change', function () {
         v[key] = cb.checked;
         J.Settings.save();
+        if (sync) syncSetting(key, cb.checked);
         J.bus.emit('settings:changed', { key: key, value: cb.checked });
       });
       return U.el('label', { class: 'field-check' }, cb,
@@ -277,7 +288,7 @@
       }),
       nameField,
       check('demoMetrics', 'Show demonstration system metrics', 'CPU / RAM / Disk values are simulated and clearly labelled. Turn off to leave the panel empty until the host provides real telemetry.'),
-      check('sampleNews', 'Show sample news items', 'Demo headlines replace live news until a provider is connected through jarvis:news:update.'),
+      check('newsNotificationsEnabled', 'News notifications', 'Off by default: JARVIS never interrupts you with news headlines unless you turn this on.', true),
       check('confirmDeletes', 'Ask for confirmation before deleting', 'Applies to tasks, website shortcuts and notes.'),
       check('reduceMotion', 'Reduce animations', 'Also enabled automatically when your OS requests reduced motion.'),
       U.el('div', { class: 'modal-actions' }, danger)
@@ -298,7 +309,8 @@
     },
     'search': searchDialog,
     'youtube': function () {
-      J.Bridge.send(J.Bridge.EVENTS.URL_OPEN, { service: 'youtube', label: 'YouTube', source: 'quick-action' });
+      window.open('https://www.youtube.com', '_blank', 'noopener');
+      J.Toast.show('YouTube opened in a new tab.', 'success');
     },
     'create-note': notesDialog,
     'assistant': function () {

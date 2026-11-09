@@ -600,7 +600,7 @@
     }
     var text = els.commandInput.value.trim();
     if (!text) {
-      toast('Enter a command first, or press M for a demo voice input.');
+      toast('Enter a command first, or use the microphone for real JARVIS voice input.');
       els.commandInput.focus();
       return;
     }
@@ -622,17 +622,47 @@
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
-  function demoVoice() {
-    if (!commandAllowed()) {
+  function requestVoiceToggle() {
+    if (els.btnMic.getAttribute('aria-disabled') === 'true') {
       toast(ACTION_BLOCKED_MSG);
       return;
     }
-    // Clearly-labelled simulation. No microphone is opened, no speech engine
-    // exists in this build. See README "Voice input".
-    store.log('Demo voice input engaged (simulated — no microphone access).', 'warn');
-    var scenario = CombatScenarios.get('standard');
-    els.commandInput.value = scenario.command;
-    runScenario('standard', { commandText: scenario.command, source: 'voice-demo' });
+    if (global.parent === global) {
+      toast('Combat Mode voice is available when opened inside the JARVIS dashboard.');
+      return;
+    }
+    try {
+      global.parent.postMessage({
+        source: 'jarvis-combat-ui',
+        type: 'jarvis:voice-toggle',
+        payload: { mode: 'combat' }
+      }, global.location.origin);
+      store.log('Requested the shared JARVIS microphone session.', 'ok');
+    } catch (err) {
+      toast('Could not reach the JARVIS voice controller: ' + (err.message || err));
+    }
+  }
+
+  function onHostVoiceMessage(event) {
+    if (event.origin !== global.location.origin || event.source !== global.parent) return;
+    var message = event.data;
+    if (!message || message.source !== 'jarvis-runtime' || message.type !== 'jarvis:voice-state') return;
+    var payload = message.payload || {};
+    if (payload.error) {
+      store.setStatus('Voice unavailable: ' + payload.error);
+      return;
+    }
+    if (payload.active) {
+      store.setStatus('Microphone listening — say “Hey Jarvis”.');
+    } else if (payload.state === 'IDLE') {
+      store.setStatus('Microphone standby.');
+    }
+    if (payload.transcript) {
+      els.commandInput.value = String(payload.command || payload.transcript).slice(0, 2000);
+      els.commandInput.focus();
+      store.log('Voice transcript received. Review the command and press Execute to continue.', 'ok');
+      toast('Voice command received. Review before execution.');
+    }
   }
 
   function abortTask() {
@@ -699,7 +729,7 @@
         break;
       case 't': case 'T': toggleTaskPanel(); break;
       case 'd': case 'D': toggleDemoBar(); break;
-      case 'm': case 'M': demoVoice(); break;
+      case 'm': case 'M': requestVoiceToggle(); break;
       case 'l': case 'L':
         e.preventDefault(); // do not leak the keystroke into the focused input
         if (commandAllowed()) { els.commandInput.focus(); }
@@ -765,10 +795,8 @@
       submitCommand('text');
     });
 
-    els.btnMic.addEventListener('click', function () {
-      if (els.btnMic.getAttribute('aria-disabled') === 'true') { toast(ACTION_BLOCKED_MSG); return; }
-      demoVoice();
-    });
+    els.btnMic.addEventListener('click', requestVoiceToggle);
+    global.addEventListener('message', onHostVoiceMessage);
 
     els.btnAbort.addEventListener('click', abortTask);
 
@@ -868,7 +896,6 @@
       resetToReady: resetToReady,
       submitDecision: submitDecision,
       showDecision: showDecision,
-      demoVoice: demoVoice,
       toggleTaskPanel: toggleTaskPanel,
       animation: function () { return animation; },
       forceState: function (s) {

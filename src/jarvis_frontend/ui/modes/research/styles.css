@@ -1054,6 +1054,9 @@ a { color: var(--cyan); }
 .composer.is-invalid { border-color: rgba(255, 107, 122, 0.6); }
 
 .composer-row { display: flex; align-items: center; gap: 8px; }
+#btnResearchVoice { flex: none; white-space: nowrap; }
+#btnResearchVoice[aria-pressed="true"] { border-color: rgba(65, 209, 255, 0.7); color: var(--cyan, #41d1ff); }
+#researchVoiceStatus { flex: none; color: var(--muted); font-size: 11px; }
 
 #researchInput {
   flex: 1;
@@ -1382,7 +1385,9 @@ a { color: var(--cyan); }
   .main {
     grid-template-columns: var(--sidebar-w) minmax(240px, 262px) minmax(0, 1fr) minmax(262px, 292px);
   }
-}@media (max-width: 1200px) {
+}
+
+@media (max-width: 1200px) {
   .main {
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr) minmax(280px, 320px);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -1460,6 +1465,7 @@ a { color: var(--cyan); }
   .app[data-phase="running"] .orb-label { animation: none !important; }
   .status-dot { animation: none !important; }
 }
+
 /* ---------- 26. Print safety ---------- */
 @media print {
   body { overflow: visible; background: #fff; color: #111; }

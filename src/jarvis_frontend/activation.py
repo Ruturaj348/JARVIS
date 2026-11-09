@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JARVIS Global Activation Component (Windows).
 
-Resident, low-memory process that owns the Windows-global Ctrl+Shift+Space
+Resident, low-memory process that owns the Windows-global Ctrl+Space
 shortcut and activates the JARVIS native overlay sidebar on demand.
 
 Execution path
@@ -16,7 +16,7 @@ Ctrl + Space (any application focused)
 A second press hides the overlay and restores the application's geometry.
 
 Start-up is PASSIVE: nothing is shown and no window is rearranged until a
-genuine Ctrl+Shift+Space arrives.
+genuine Ctrl+Space arrives.
 
 Design rules enforced here
 --------------------------
@@ -342,7 +342,7 @@ _SA_CACHE = None
 
 
 # Hotkey identifiers. The first free ID is used; the requested key
-# combination (Ctrl+Shift+Space) is never substituted.
+# combination (Ctrl+Space) is never substituted.
 HOTKEY_IDS = (0xA1A1, 0xA1A2, 0xA1A3, 0xA1A4, 0xA1A5)
 HOTKEY_ID = 0xA1A1
 
@@ -520,7 +520,7 @@ def _free_loopback_port() -> int:
 
 
 class ActivationComponent:
-    """Owns the Windows-global Ctrl+Shift+Space shortcut for JARVIS."""
+    """Owns the Windows-global Ctrl+Space shortcut for JARVIS."""
 
     def __init__(self, port: int | None = None, log_notices: bool = True) -> None:
         if os.name != "nt":
@@ -588,8 +588,8 @@ class ActivationComponent:
         self._window_session: Optional[WindowSession] = None
 
         # The overlay host creates a top-level window of its own and Windows
-        # activates it. The foreground window is therefore JARVIS's own
-        # window by the time the user presses Ctrl+Shift+Space, so the window
+# activates it. The foreground window is therefore JARVIS's own
+# window by the time the user presses Ctrl+Space, so the window
         # that must make room is remembered here instead. A short history is
         # kept because the remembered window may have been closed.
         self._user_foreground_history: list[int] = []
@@ -618,7 +618,7 @@ class ActivationComponent:
         """Remember the foreground windows that are not one of ours.
 
         The overlay host creates its own top-level window when it starts and
-        Windows activates it. When the user later presses Ctrl+Shift+Space the
+        Windows activates it. When the user later presses Ctrl+Space the
         foreground window is therefore the overlay, not the application that
         has to make room. Tracking the foreground window as it changes lets
         the arrangement still find the right application.
@@ -779,7 +779,7 @@ class ActivationComponent:
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
     def register_hotkey(self) -> bool:
-        """Register Ctrl+Shift+Space. Never substitutes a different shortcut.
+        """Register Ctrl+Space. Never substitutes a different shortcut.
 
         Idempotent: safe to call multiple times; returns True if already registered.
         """
@@ -788,13 +788,13 @@ class ActivationComponent:
             log("hotkey_already_registered", hotkey_id=self._hotkey_id)
             return True
 
-        modifiers = MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT
+        modifiers = MOD_CONTROL | MOD_NOREPEAT
         last_error = 0
         for hotkey_id in HOTKEY_IDS:
             if user32.RegisterHotKey(self._hwnd, hotkey_id, modifiers, VK_SPACE):
                 self._hotkey_id = hotkey_id
-                log("hotkey_registered", hotkey_id=hotkey_id, key="ctrl+shift+space",
-                    modifiers="MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT", vk=VK_SPACE)
+                log("hotkey_registered", hotkey_id=hotkey_id, key="ctrl+space",
+                    modifiers="MOD_CONTROL|MOD_NOREPEAT", vk=VK_SPACE)
                 return True
             last_error = kernel32.GetLastError()
             log("hotkey_registration_attempt_failed", hotkey_id=hotkey_id,
@@ -803,7 +803,7 @@ class ActivationComponent:
                 break
         log("hotkey_registration_failed", win_error=last_error,
             detail=_win_error_text(last_error),
-            hint="another application owns Ctrl+Shift+Space; it must release it")
+            hint="another application owns Ctrl+Space; it must release it")
         return False
 
     def _unregister_hotkey(self) -> None:
@@ -1699,7 +1699,7 @@ class ActivationComponent:
     def _hide_sidebar(self) -> bool:
         """THE authoritative close/hide operation.
 
-        Used by the sidebar's x control, by Ctrl+Shift+Space when the sidebar is
+        Used by the sidebar's x control, by Ctrl+Space when the sidebar is
         visible, and by any supported close command. Idempotent: calling it
         again when nothing is open is a no-op that never re-resizes the
         underlying application or corrupts saved geometry.
@@ -2032,7 +2032,7 @@ class ActivationComponent:
         """Acquire the lock, create the window, register the hotkey.
 
         PASSIVE: the overlay host is initialised hidden and nothing is
-        shown or rearranged. Only a genuine Ctrl+Shift+Space changes visibility.
+        shown or rearranged. Only a genuine Ctrl+Space changes visibility.
         """
         log("component_starting", port=self.port)
         if not self._acquire_mutex():
@@ -2065,7 +2065,7 @@ class ActivationComponent:
             self._close_stop_event()
             self._release_mutex()
             self._notify(
-                "Could not register Ctrl+Shift+Space -- another application owns it. "
+                "Could not register Ctrl+Space -- another application owns it. "
                 r"See logs\activation.log for the conflicting application."
             )
             return False
@@ -2076,7 +2076,7 @@ class ActivationComponent:
 
         # Track the user's foreground window BEFORE the overlay host starts.
         # The overlay creates a top-level window of its own and Windows
-        # activates it, so by the time Ctrl+Shift+Space arrives the foreground
+        # activates it, so by the time Ctrl+Space arrives the foreground
         # window is JARVIS's own. Remembering the user's window first is
         # what lets the arrangement still find the right application.
         self._install_foreground_tracker()
@@ -2109,7 +2109,7 @@ class ActivationComponent:
         # show/hide operations (used by the sidebar's own x control).
         self._start_command_api()
 
-        # Warm the runtime in the BACKGROUND so the first Ctrl+Shift+Space does
+        # Warm the runtime in the BACKGROUND so the first Ctrl+Space does
         # not have to wait for it.
         #
         # Measured: launching the runtime on demand cost 8.3 s before the
@@ -2129,7 +2129,7 @@ class ActivationComponent:
         """Start the runtime in the background and keep its health fresh.
 
         Two jobs:
-          * make sure the runtime exists, so the first Ctrl+Shift+Space does not
+          * make sure the runtime exists, so the first Ctrl+Space does not
             have to launch it (that measured 8.3 s);
           * keep the cached health answer up to date, so the hotkey path
             never has to wait for a loopback probe before it can show the
@@ -2257,7 +2257,7 @@ def request_existing_instance_stop() -> bool:
 
 
 def _self_test() -> int:
-    """Register Ctrl+Shift+Space, post a synthetic WM_HOTKEY, verify delivery.
+    """Register Ctrl+Space, post a synthetic WM_HOTKEY, verify delivery.
 
     Proves the message-delivery design. NOT a substitute for the physical
     keypress test, which must be performed on the target machine.
@@ -2274,7 +2274,7 @@ def _self_test() -> int:
             print("SELF-TEST FAIL: RegisterHotKey returned FALSE")
             print(f"  -> see {LOG_FILE} for the Windows error code")
             return 1
-        print(f"SELF-TEST: registered ctrl+space (hotkey_id={component._hotkey_id})")
+        print(f"SELF-TEST: registered ctrl+shift+space (hotkey_id={component._hotkey_id})")
 
         threading.Timer(0.4, lambda: user32.PostMessageW(
             component._hwnd, WM_HOTKEY, component._hotkey_id, 0)).start()
@@ -2388,7 +2388,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "activation_component": {
             "running": hotkey_registered,
             "hotkey_registered": hotkey_registered,
-            "shortcut": "Ctrl+Shift+Space",
+            "shortcut": "Ctrl+Space",
             "owns_expected_mechanism": hotkey_registered,
             "healthy": hotkey_registered,
             "registration_error": None if hotkey_registered else "no resident instance found"
@@ -2409,7 +2409,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(status))
         else:
             print(f"activation component : "
-                  f"{'RUNNING (owns Ctrl+Shift+Space)' if state['resident'] else 'not running'}")
+                  f"{'RUNNING (owns Ctrl+Space)' if state['resident'] else 'not running'}")
             print(f"jarvis runtime       : "
                   f"{'healthy on 127.0.0.1:%d' % component.port if healthy else 'not running'}")
             print(f"log file              : {LOG_FILE}")
@@ -2421,7 +2421,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(status))
         else:
             print(f"activation component : "
-                  f"{'RUNNING (owns Ctrl+Shift+Space)' if state['resident'] else 'not running'}")
+                  f"{'RUNNING (owns Ctrl+Space)' if state['resident'] else 'not running'}")
             print(f"jarvis runtime       : "
                   f"{'healthy on 127.0.0.1:%d' % component.port if healthy else 'not running'}")
             print(f"overlay available    : {SIDEBAR_OVERLAY_AVAILABLE}")

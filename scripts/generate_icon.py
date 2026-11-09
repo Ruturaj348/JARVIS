@@ -19,7 +19,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = PROJECT_ROOT / "src" / "jarvis_frontend" / "ui" / "assets" / "jarvis.ico"
 
 # Matches sidebar.css: --jvs-bg #0a1120 and --jvs-accent #f6a821.
-BG = (10, 17, 32, 255)
 AMBER = (246, 168, 33, 255)
 AMBER_SOFT = (255, 201, 92, 255)
 CORE = (255, 247, 220, 255)
@@ -41,9 +40,6 @@ def _draw(size: int):
 
     cx = cy = big / 2
     r_outer = big * 0.46
-
-    # --- dark navy disc -------------------------------------------------
-    d.ellipse([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], fill=BG)
 
     # --- outer amber ring ----------------------------------------------
     ring = big * 0.035

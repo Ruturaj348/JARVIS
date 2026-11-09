@@ -304,7 +304,7 @@ def test_placement_is_skipped_when_the_rectangle_already_matches(monkeypatch):
                                             setattr(rect, "bottom", 1030),
                                             True)[-1])
     monkeypatch.setattr(host, "_handle", lambda: 4242)
-    monkeypatch.setattr(host, "_apply_no_activate", lambda: True)
+    monkeypatch.setattr(host, "_apply_activatable", lambda: True)
     monkeypatch.setattr(ovl, "_SetWindowPos",
                         lambda *a: placed.append(a) or True)
     host._apply_placement(show=False)

@@ -144,9 +144,24 @@
       return;
     }
     if (type === 'jarvis:message:submit') {
-      request('send_message', { text: String(payload.text || '').slice(0, 2000) })
-        .then(function (body) { syncStateFromResponse(body); replyToMessage(payload, body, null); })
-        .catch(function (error) { replyToMessage(payload, null, error); });
+      var J = global.JARVIS;
+      var sessionId = (J && J.Sessions && typeof J.Sessions.activeId === 'function')
+        ? J.Sessions.activeId() : null;
+      var fields = { text: String(payload.text || '').slice(0, 2000) };
+      if (sessionId) fields.session_id = sessionId;
+      request('send_message', fields)
+        .then(function (body) {
+          var result = body && body.result;
+          var sid = result && result.sessionId;
+          if (sid && J && J.Sessions && J.Sessions.setActiveId) J.Sessions.setActiveId(sid);
+          if (J && J.Sessions && J.Sessions.refreshSoon) J.Sessions.refreshSoon();
+          syncStateFromResponse(body);
+          replyToMessage(payload, body, null);
+        })
+        .catch(function (error) {
+          if (J && J.Sessions && J.Sessions.refreshSoon) J.Sessions.refreshSoon();
+          replyToMessage(payload, null, error);
+        });
       return;
     }
     if (type === 'jarvis:mode:change') { modeRequest(payload); return; }
@@ -174,8 +189,10 @@
       return;
     }
     if (type === 'jarvis:voice:state') {
-      var status = String(payload.state || '').toLowerCase();
-      request('mic', { active: status === 'listening' }).catch(function () {});
+      // Voice-session lifecycle is NOT microphone permission. In particular,
+      // ARMING/ERROR/TRANSCRIBING/IDLE must never persist mic=false. The
+      // /api/voice/* endpoints own capture lifecycle; the explicit Settings
+      // control alone owns the persisted microphone permission.
       return;
     }
     if (type === 'jarvis:screenshare:toggle') {

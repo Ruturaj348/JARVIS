@@ -120,7 +120,6 @@
         btn.addEventListener('click', function () {
           var nav = btn.dataset.nav;
           setActiveNav(nav);
-          J.Bridge.send(J.Bridge.EVENTS.NAV_CHANGE, { id: nav, source: 'normal-ui' });
           if (nav === 'home') {
             ['col-left', 'col-center', 'col-right'].forEach(function (cls) {
               var col = U.qs('.' + cls);
@@ -157,7 +156,7 @@
       if (shareBtn) {
         shareBtn.addEventListener('click', function () {
           J.Bridge.send(J.Bridge.EVENTS.SCREEN_SHARE, { requested: true, source: 'ui' });
-          J.Toast.show('Choose a screen or window in the browser permission dialog. Capture is local; no vision engine is connected in this build.', 'warn');
+          J.Toast.show('Screen sharing runs in the JARVIS host. Not available in standalone demo mode.', 'warn');
         });
       }
       var backupBtn = U.byId('navBackup');
@@ -165,7 +164,7 @@
         backupBtn.addEventListener('click', function () {
           hostNoticeDialog(
             'Backup — host integration required',
-            'Download a local backup of your JARVIS UI tasks, website shortcuts, notes, and preferences. This does not back up the entire application or Git repository.',
+            'Backups are executed by the JARVIS host runtime with your configured destinations. The UI only requests a backup.',
             J.Bridge.EVENTS.BACKUP_REQUEST,
             { scope: 'ui-data', source: 'ui' }
           );

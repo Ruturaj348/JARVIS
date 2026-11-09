@@ -7,7 +7,7 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from jarvis_frontend.runtime import JarvisRuntime, parse_mode_intent
+from jarvis_frontend.runtime import JarvisRuntime
 
 
 def make_runtime(tmp_path, monkeypatch):
@@ -20,56 +20,175 @@ def make_runtime(tmp_path, monkeypatch):
     return JarvisRuntime(news_enabled=False)
 
 
-def test_parse_combat_mode_case_insensitive():
-    assert parse_mode_intent("please COMBAT MODE") == {"mode": "combat", "query": ""}
-
-
-def test_parse_deep_research_mode_and_following_query():
-    assert parse_mode_intent("Deep research mode compare laptop battery life") == {
-        "mode": "deep_research", "query": "compare laptop battery life"
-    }
-
-
-def test_latest_mode_phrase_wins_without_reusing_prior_mode_as_query():
-    assert parse_mode_intent("Combat mode no, Deep research mode") == {
-        "mode": "deep_research", "query": ""
-    }
-
-
-def test_exit_phrases_return_to_normal_without_reentering_mode():
-    assert parse_mode_intent("exit combat mode") == {"mode": "normal", "query": ""}
-    assert parse_mode_intent("return to normal mode") == {"mode": "normal", "query": ""}
-
-
-def test_text_command_activates_mode_and_snapshot_reports_engine_limits(tmp_path, monkeypatch):
+def test_set_mode_normal_to_combat(tmp_path, monkeypatch):
     runtime = make_runtime(tmp_path, monkeypatch)
-    result = runtime.send_message("Please switch to deep research mode and compare laptops")
-    snap = runtime.snapshot()
-    assert result["modeActivated"] is True
-    assert result["mode"] == "deep_research"
-    assert snap["activeMode"] == "deep_research"
-    assert snap["modeQuery"] == "compare laptops"
-    assert snap["modeCapabilities"]["liveResearch"] is False
+    result = runtime.set_mode("combat")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "combat"
+    assert runtime.snapshot()["activeMode"] == "combat"
     runtime.stop()
 
 
-def test_mode_action_can_exit_to_normal(tmp_path, monkeypatch):
+def test_set_mode_combat_to_deep_research(tmp_path, monkeypatch):
     runtime = make_runtime(tmp_path, monkeypatch)
-    result = runtime.action("activate_mode", {"mode": "combat"})
-    assert result["modeActivated"] is True
+    runtime.set_mode("combat")
     assert runtime.snapshot()["activeMode"] == "combat"
-    runtime.action("exit_mode", {})
+
+    result = runtime.set_mode("deep_research")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "deep_research"
+    assert runtime.snapshot()["activeMode"] == "deep_research"
+    runtime.stop()
+
+
+def test_set_mode_deep_research_to_normal(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    runtime.set_mode("deep_research")
+    assert runtime.snapshot()["activeMode"] == "deep_research"
+
+    result = runtime.set_mode("normal")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "normal"
     assert runtime.snapshot()["activeMode"] == "normal"
     runtime.stop()
 
 
-def test_mode_ui_text_can_switch_modes(tmp_path, monkeypatch):
+def test_set_mode_invalid_raises(tmp_path, monkeypatch):
     runtime = make_runtime(tmp_path, monkeypatch)
-    runtime.activate_mode("combat")
-    result = runtime.action("mode_event", {
-        "mode": "combat", "event_type": "combat:command-submit",
-        "payload": {"text": "Deep research mode compare two options"},
-    })
-    assert result["modeActivated"] is True
+    try:
+        runtime.set_mode("invalid_mode")
+        assert False, "Expected ValueError"
+    except ValueError as e:
+        assert "invalid mode" in str(e).lower()
+    runtime.stop()
+
+
+def test_send_message_combat_mode(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    result = runtime.send_message("combat mode")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "combat"
+    assert runtime.snapshot()["activeMode"] == "combat"
+    runtime.stop()
+
+
+def test_send_message_deep_research(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    result = runtime.send_message("deep research")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "deep_research"
     assert runtime.snapshot()["activeMode"] == "deep_research"
     runtime.stop()
+
+
+def test_send_message_exit_mode(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    runtime.set_mode("combat")
+    assert runtime.snapshot()["activeMode"] == "combat"
+
+    result = runtime.send_message("exit mode")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "normal"
+    assert runtime.snapshot()["activeMode"] == "normal"
+    runtime.stop()
+
+
+def test_send_message_exit_mode_alt(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    runtime.set_mode("deep_research")
+    assert runtime.snapshot()["activeMode"] == "deep_research"
+
+    result = runtime.send_message("exit_mode")
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "normal"
+    assert runtime.snapshot()["activeMode"] == "normal"
+    runtime.stop()
+
+
+def test_send_message_unknown_not_mode_change(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    result = runtime.send_message("hello world")
+    assert result["ok"] is False
+    assert result["reason"] == "no_ai_backend"
+    assert runtime.snapshot()["activeMode"] == "normal"
+    runtime.stop()
+
+
+def test_set_mode_action_via_action_method(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    result = runtime.action("set_mode", {"mode": "combat"})
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "combat"
+    assert runtime.snapshot()["activeMode"] == "combat"
+    runtime.stop()
+
+
+def test_set_mode_action_exit_mode(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    runtime.set_mode("combat")
+    assert runtime.snapshot()["activeMode"] == "combat"
+
+    result = runtime.action("exit_mode", {})
+    assert result["ok"] is True
+    assert result["result"]["modeActivated"] is True
+    assert result["state"]["activeMode"] == "normal"
+    assert runtime.snapshot()["activeMode"] == "normal"
+    runtime.stop()
+
+
+def test_mode_published_on_bus(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    received = []
+
+    def listener(event):
+        received.append(event)
+
+    runtime.bus.subscribe("MODE_CHANGE", listener)
+    runtime.set_mode("combat")
+    assert len(received) == 1
+    assert received[0].topic == "MODE_CHANGE"
+    assert received[0].payload["mode"] == "combat"
+    runtime.stop()
+
+
+def test_snapshot_reports_active_mode(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    snap = runtime.snapshot()
+    assert "activeMode" in snap
+    assert snap["activeMode"] == "normal"
+
+    runtime.set_mode("combat")
+    snap = runtime.snapshot()
+    assert snap["activeMode"] == "combat"
+
+    runtime.set_mode("deep_research")
+    snap = runtime.snapshot()
+    assert snap["activeMode"] == "deep_research"
+
+    runtime.set_mode("normal")
+    snap = runtime.snapshot()
+    assert snap["activeMode"] == "normal"
+    runtime.stop()
+
+def test_voice_mode_change_is_runtime_owned_from_immersive_mode(tmp_path, monkeypatch):
+    runtime = make_runtime(tmp_path, monkeypatch)
+    try:
+        runtime.set_mode("combat")
+        result = runtime._route_voice_command("Normal Mode", "combat")
+        assert result.get("ok") is True
+        assert runtime.active_mode == "normal"
+
+        runtime.set_mode("deep_research")
+        result = runtime._route_voice_command("Combat Mode", "deep_research")
+        assert result.get("ok") is True
+        assert runtime.active_mode == "combat"
+    finally:
+        runtime.stop()

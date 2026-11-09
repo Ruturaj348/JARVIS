@@ -92,6 +92,29 @@
   }
 
   /**
+   * Ask the overlay host to hide the native window directly.
+   *
+   * Fallback for the × button: if the runtime bridge is unavailable, the
+   * page must still be able to close the sidebar instead of leaving an
+   * empty native window on screen. The host's command API is loopback
+   * only and needs no token.
+   */
+  function hostHide() {
+    var port = readHostPort();
+    if (!port) return Promise.resolve(false);
+    try {
+      return fetch('http://127.0.0.1:' + port + '/hide', {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: '{}'
+      }).then(function () { return true; }, function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  /**
    * Periodic heartbeat.
    *
    * The host relies on the page's reported panel state to know whether it
@@ -218,8 +241,33 @@
   };
 
   global.JARVIS_BRIDGE = bridge;
+  /**
+   * Ask the overlay host to shrink the native window to the minimized bar
+   * (compact=true) or expand it back (compact=false).
+   *
+   * The page's minus button only collapses the HTML panel; the native
+   * window has to follow, otherwise a full-height transparent window is
+   * left covering the desktop.
+   */
+  function hostSetCompact(compact) {
+    var port = readHostPort();
+    if (!port) return Promise.resolve(false);
+    try {
+      return fetch('http://127.0.0.1:' + port + '/compact', {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ compact: !!compact })
+      }).then(function () { return true; }, function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
   global.JARVIS_HOST = {
     reportState: reportHostState,
+    hide: hostHide,
+    setCompact: hostSetCompact,
     hostPort: readHostPort
   };
 })(window);

@@ -260,3 +260,42 @@ def test_host_restart_does_not_spawn_duplicates():
         manager.stop()
         from jarvis_frontend.sidebar_overlay import _clear_overlay_port
         _clear_overlay_port()
+
+
+def test_overlay_is_activatable_for_typing(host_module, monkeypatch):
+    """The overlay must not carry WS_EX_NOACTIVATE.
+
+    With that extended style the native window can never become foreground,
+    so WebView2 never receives OS keyboard focus and typing in the sidebar
+    goes to whatever app was active before. Opening still never steals focus
+    because the window is shown with SW_SHOWNA and positioned with
+    SWP_NOACTIVATE; the style only has to allow a user click to activate it.
+    """
+    assert hasattr(host_module.SidebarOverlayHost, "_apply_activatable")
+    assert not hasattr(host_module.SidebarOverlayHost, "_apply_no_activate")
+
+    calls = []
+
+    class FakeHost:
+        def _handle(self):
+            return 4242
+
+    monkeypatch.setattr(host_module, "_GetWindowLongW",
+                        lambda hwnd, index: host_module.WS_EX_NOACTIVATE | 0x100)
+    monkeypatch.setattr(host_module, "_SetWindowLongW",
+                        lambda hwnd, index, value: calls.append((hwnd, index, value)))
+
+    assert host_module.SidebarOverlayHost._apply_activatable(FakeHost()) is True
+    assert len(calls) == 1
+    hwnd, index, value = calls[0]
+    assert getattr(hwnd, "value", hwnd) == 4242 and index == host_module.GWL_EXSTYLE
+    assert value & host_module.WS_EX_NOACTIVATE == 0
+    assert value & 0x100  # unrelated styles are preserved
+
+
+def test_overlay_show_does_not_activate(host_module):
+    """Showing the overlay must stay non-activating (SW_SHOWNA + SWP_NOACTIVATE)."""
+    import inspect
+    source = inspect.getsource(host_module.SidebarOverlayHost)
+    assert "SW_SHOWNA" in source
+    assert "SWP_NOACTIVATE" in source

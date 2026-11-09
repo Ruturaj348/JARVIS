@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register / unregister the JARVIS activation component at Windows logon.
+"""Register / unregister the JARVIS runtime + activation bootstrap at Windows logon.
 
 The activation component registers the Windows-global Ctrl+Space hotkey and
 launches the main JARVIS runtime on demand, so the shortcut must be started
@@ -28,6 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE_NAME = "JARVIS_Activation"
 COMPONENT_SCRIPT = PROJECT_ROOT / "src" / "jarvis_frontend" / "activation.py"
+BOOTSTRAP_SCRIPT = PROJECT_ROOT / "scripts" / "activation_bootstrap.py"
 
 
 def _resolve_interpreter() -> tuple[str, bool]:
@@ -46,7 +47,7 @@ def _resolve_interpreter() -> tuple[str, bool]:
 
 def _command() -> str:
     executable, _console = _resolve_interpreter()
-    return f'"{executable}" "{COMPONENT_SCRIPT}"'
+    return f'"{executable}" "{BOOTSTRAP_SCRIPT}"'
 
 
 def _open_writable():
@@ -67,8 +68,9 @@ def register() -> int:
         return 1
 
     executable, has_console = _resolve_interpreter()
-    print("JARVIS activation registered at logon:")
+    print("JARVIS runtime + global Ctrl+Space activation registered at logon:")
     print(f"  {VALUE_NAME} = {command}")
+    print(f"  bootstrap  = {BOOTSTRAP_SCRIPT}")
     print(f"  component  = {COMPONENT_SCRIPT}")
     if has_console:
         print("  NOTE: pythonw.exe was not found, so a console window will "
@@ -139,7 +141,7 @@ def verify() -> int:
     if not parts:
         problems.append("the registered command could not be parsed")
     executable = parts[0] if parts else ""
-    script = parts[1] if len(parts) > 1 else str(COMPONENT_SCRIPT)
+    script = parts[1] if len(parts) > 1 else str(BOOTSTRAP_SCRIPT)
 
     if not Path(executable).exists():
         problems.append(f"interpreter does not exist: {executable}")
@@ -149,10 +151,10 @@ def verify() -> int:
         problems.append(f"component script does not exist: {script}")
     else:
         print(f"  component exists   : {script}")
-    if Path(script).exists() and Path(script).resolve() != COMPONENT_SCRIPT.resolve():
+    if Path(script).exists() and Path(script).resolve() != BOOTSTRAP_SCRIPT.resolve():
         problems.append(
             f"component script is not this project's:\n"
-            f"    registered: {script}\n    expected:  {COMPONENT_SCRIPT}"
+            f"    registered: {script}\n    expected:  {BOOTSTRAP_SCRIPT}"
         )
 
     if problems:
@@ -162,7 +164,7 @@ def verify() -> int:
         print("\n  Fix: re-run `python scripts/register_activation.py`")
         return 1
     print("\nVERIFY PASS: the registered command points at a real interpreter "
-          "and this project's activation component.")
+          "and this project's activation bootstrap/component.")
     print("  UNVERIFIED: whether Windows actually launches it at logon — "
           "sign out and back in, then run:")
     print("    python scripts/register_activation.py status")

@@ -293,6 +293,7 @@
       sampleNews: true,
       confirmDeletes: true,
       reduceMotion: false,
+      newsNotificationsEnabled: false,
       userName: 'Sir'
     },
     load: function () {},

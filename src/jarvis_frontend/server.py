@@ -7,13 +7,13 @@ import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .runtime import JarvisRuntime
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-UI_BUILD_ID = "2026.10.29-normal-mode-integrated-2"
+UI_BUILD_ID = "2026.11.09-version-0.2.3"
 UI_DIR = Path(__file__).resolve().parent / "ui"
 
 # Security limits
@@ -105,10 +105,41 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"status": report.status, "components": report.components, "errors": report.errors, "timestamp": report.timestamp})
             return
         if path == "/api/runtime":
-            self._json(200, {"ok": True, "service": "jarvis-frontend", "port": self.server.server_port, "uiBuild": "2026.10.29-normal-mode-integrated-2"})
+            self._json(200, {"ok": True, "service": "jarvis-frontend", "port": self.server.server_port, "uiBuild": UI_BUILD_ID})
             return
         if path == "/api/apps":
             self._json(200, {"apps": self.runtime.apps.catalog()})
+            return
+        if path == "/api/sessions":
+            params = parse_qs(parsed.query or "")
+            query = (params.get("q") or [""])[0]
+            try:
+                limit = int((params.get("limit") or ["20"])[0])
+            except (TypeError, ValueError):
+                limit = 20
+            try:
+                offset = int((params.get("offset") or ["0"])[0])
+            except (TypeError, ValueError):
+                offset = 0
+            try:
+                self._json(200, self.runtime.sessions.list(query, limit, offset))
+            except Exception as exc:  # noqa: BLE001
+                self._json(400, {"error": repr(exc)})
+            return
+        if path.startswith("/api/sessions/"):
+            session_id = path[len("/api/sessions/"):].strip("/")
+            params = parse_qs(parsed.query or "")
+            try:
+                limit = int((params.get("limit") or ["50"])[0])
+            except (TypeError, ValueError):
+                limit = 50
+            before = (params.get("before") or [None])[0]
+            try:
+                self._json(200, self.runtime.sessions.get(session_id, limit, before))
+            except ValueError as exc:
+                self._json(404, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._json(400, {"error": repr(exc)})
             return
         if path in {"/", "/index.html"}:
             self._serve_static_file(UI_DIR / "index.html")
@@ -137,6 +168,24 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/activation/toggle":
             self._handle_activation_toggle()
+            return
+        if parsed.path == "/api/voice/start":
+            self._handle_voice_start()
+            return
+        if parsed.path == "/api/voice/stop":
+            self._handle_voice_stop()
+            return
+        if parsed.path == "/api/voice/cancel":
+            self._handle_voice_cancel()
+            return
+        if parsed.path == "/api/voice/status":
+            self._handle_voice_status()
+            return
+        if parsed.path == "/api/voice/devices":
+            self._handle_voice_devices()
+            return
+        if parsed.path == "/api/voice/diagnostic":
+            self._handle_voice_diagnostic()
             return
         if parsed.path != "/api/action":
             self._json(404, {"error": "not found"})
@@ -210,6 +259,94 @@ class _Handler(BaseHTTPRequestHandler):
             pass
         is_open = self.runtime.toggle_sidebar()
         self._json(200, {"ok": True, "open": is_open})
+
+    # ------------------------------------------------------------------
+    # Voice endpoints (Stage 2.0)
+    # ------------------------------------------------------------------
+
+    def _handle_voice_start(self) -> None:
+        """Start a new voice session."""
+        try:
+            body = self._post_body or b"{}"
+            payload = json.loads(body.decode("utf-8")) if body else {}
+            result = self.runtime.action("voice_start", payload)
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
+
+    def _handle_voice_cancel(self) -> None:
+        """Cancel the active voice session."""
+        try:
+            body = self._post_body or b"{}"
+            payload = json.loads(body.decode("utf-8")) if body else {}
+            result = self.runtime.action("voice_cancel", payload)
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
+
+    def _handle_voice_status(self) -> None:
+        """Get voice controller status."""
+        try:
+            result = self.runtime.action("voice_status", {})
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
+
+    def _handle_voice_stop(self) -> None:
+        """Stop the active voice session (finalize recording and process)."""
+        try:
+            body = self._post_body or b"{}"
+            payload = json.loads(body.decode("utf-8")) if body else {}
+            result = self.runtime.action("voice_stop", payload)
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
+
+    def _handle_voice_diagnostic(self) -> None:
+        """Run voice system diagnostic."""
+        try:
+            result = self.runtime.action("voice_diagnostic", {})
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
+
+    def _handle_voice_devices(self) -> None:
+        """Get available audio input devices."""
+        try:
+            result = self.runtime.action("voice_devices", {})
+            if result is not None:
+                self._json(200, result)
+            else:
+                self._json(200, {"ok": True, "state": self.runtime.snapshot()})
+        except ValueError as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            self._json(400, {"ok": False, "error": repr(exc)})
 
     # ------------------------------------------------------------------
     # Static file serving (local UI only)

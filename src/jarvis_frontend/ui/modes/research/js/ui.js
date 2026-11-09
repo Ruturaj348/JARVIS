@@ -705,6 +705,6 @@
     render: render,
     setElapsed: setElapsed,
     setComposerError: setComposerError,
-        flashSource: flashSource
+    flashSource: flashSource
   };
 })();

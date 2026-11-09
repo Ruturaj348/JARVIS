@@ -376,13 +376,6 @@ body[data-state="AWAITING_INPUT"] .command-bar,
 body[data-state="EXECUTING"] .command-bar { opacity: .75; }
 
 .mic-btn { position: relative; width: 38px; height: 38px; flex: 0 0 auto; }
-.mic-demo-tag {
-  position: absolute; bottom: -7px; right: -6px;
-  font-family: var(--font-mono); font-size: 7px; letter-spacing: .1em;
-  color: var(--bg-0); background: var(--r-400);
-  padding: 1px 3px; border-radius: 1px;
-}
-
 body[data-state="LISTENING"] .mic-btn { border-color: var(--accent); color: var(--text-1); animation: softBlink 1.2s step-end infinite; }
 
 #commandInput {

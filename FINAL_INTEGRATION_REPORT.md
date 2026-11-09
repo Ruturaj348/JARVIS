@@ -1,4 +1,6 @@
-# JARVIS Final Integration Report — 2026-10-08
+> Historical report from an earlier build. For Version 0.2.0 behavior, installation, and verification status, see `START_HERE.md` and `docs/JARVIS_VERSION_0_2_VOICE_SETUP_AND_STAGE_3_READINESS.md`. This file is retained for project history, not as the current acceptance report.
+
+# JARVIS Final Integration Report — 2026-10-25
 
 ## Inputs
 
@@ -28,12 +30,16 @@ A local Python runtime/HTTP bridge connects the UI to the supplied Stage 0 JARVI
 - Desktop launcher using Edge/Chrome app/full-screen mode where available.
 - Core/frontend compatibility bridge.
 - Hermetic tests.
+- Integrated Combat Mode and Deep Research Mode UIs hosted in same-origin iframes with an explicit Return to Normal control.
+- Shared runtime mode state with text activation phrases `Combat mode`, `Deep research mode`, and `Normal mode` / exit phrases.
+- Optional, opt-in browser SpeechRecognition for the two mode activation keywords when supported.
+- Same-origin mode-event bridge; UI events do not grant shell or OS-command privileges.
 
 ## Not present in the supplied JARVIS project
 
 The supplied project archive did not contain later-stage implementations for:
 
-- speech-to-text;
+- general-purpose/offline speech-to-text;
 - text-to-speech;
 - LLM/AI reasoning engine;
 - autonomous Thinking;
@@ -45,16 +51,13 @@ The final build therefore does not fake those capabilities. The UI exposes the a
 
 ## Verification
 
-- `pytest`: **66 passed, 0 failed**
-- `compileall`: **PASS**
+- Mode and HTTP integration tests: **8 passed**
+- Full Python suite in Linux build environment: **140 passed, 5 failed, 5 skipped**; the 5 failures are Windows-specific launcher/browser-discovery tests unavailable in this build environment.
+- JavaScript syntax checks: **PASS** for changed scripts and inline main-page scripts
+- Combat UI static verification: **71 checks passed**
 - Core boundary audit: **0 issues** across 11 Core modules
-- HTTP runtime smoke test: **PASS**
-- Headless Chromium UI smoke test: **PASS**
-- Sidebar interaction smoke test: **PASS**
-- Settings interaction smoke test: **PASS**
-- Task persistence smoke test: **PASS**
-- Settings persistence smoke test: **PASS**
+- Interactive browser test: **not completed** because Chromium blocked navigation in the build environment; verify on target Windows Chrome/Edge/WebView2.
 
 ## Important distinction
 
-This is a runnable **integrated frontend/Core prototype**, not a claim that the later JARVIS AI/Interaction/Automation stages exist. Those components must be supplied/implemented in the subsequent stages or connected to an actual existing implementation.
+This is a runnable **integrated frontend/Core prototype with two selectable mode UIs**, not a claim that the JARVIS AI/automation engines exist. Combat execution and Deep Research remain demonstration workflows. Browser speech activation is optional and browser-dependent, not an offline wake-word recognizer. Real reasoning, source fetching/verification, task execution, and Windows/browser automation require actual engines to be implemented or connected later.

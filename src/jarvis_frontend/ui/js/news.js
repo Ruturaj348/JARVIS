@@ -118,7 +118,7 @@
         }
         var ext = e.target.closest('[data-news-url]');
         if (ext) {
-          J.Bridge.send(J.Bridge.EVENTS.URL_OPEN, { url: ext.dataset.newsUrl, label: 'News source', source: 'news-panel' });
+          window.open(ext.dataset.newsUrl, '_blank', 'noopener');
         }
       });
 
@@ -270,7 +270,7 @@
         actions.appendChild(U.el('button', {
           class: 'btn btn-primary', type: 'button', text: 'Open source',
           onclick: function () {
-            J.Bridge.send(J.Bridge.EVENTS.URL_OPEN, { url: it.url, label: it.publisher || 'News source', source: 'news-panel' });
+            window.open(it.url, '_blank', 'noopener');
             J.Dialogs.close();
           }
         }));

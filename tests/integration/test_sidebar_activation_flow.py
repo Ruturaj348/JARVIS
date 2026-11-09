@@ -220,6 +220,7 @@ def test_state_exposes_sidebar_assets_capabilities(server):
     caps = snap["capabilities"]
     assert caps["frontend"] is True and caps["app_launch"] is True
     assert caps["thinking"] is False
-    assert caps["speech_to_text"] is False
+    stt_provider = runtime.voice.get_status().get("providers", {}).get("stt")
+    assert caps["speech_to_text"] is (stt_provider == "vosk_stt")
     assert snap["sessionId"]
     assert isinstance(snap["apps"], list) and len(snap["apps"]) > 0

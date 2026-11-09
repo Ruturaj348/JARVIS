@@ -79,8 +79,8 @@
     J.Shortcuts.init();
     J.Modes.init();
     J.SystemPanel.init();
-    J.News.init();
     J.Composer.init();
+    J.Sessions.init();
     J.Voice.init();
 
     updateGreeting();
@@ -123,7 +123,7 @@
     J.Bridge.send(J.Bridge.EVENTS.UI_READY, {
       version: J.version,
       modes: J.State.ALL_MODES,
-      capabilities: ['tasks', 'shortcuts', 'modes', 'composer', 'calendar', 'news', 'system', 'voice-sr']
+      capabilities: ['tasks', 'shortcuts', 'modes', 'composer', 'calendar', 'sessions', 'system', 'voice-sr']
     });
 
     console.info('[JARVIS] Normal Mode UI ready — v' + J.version +

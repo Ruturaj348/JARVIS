@@ -214,14 +214,13 @@
 <!-- ======================= COMMAND BAR ======================= -->
 <form id="commandBar" class="command-bar" autocomplete="off" novalidate>
   <button type="button" id="btnMic" class="icon-btn mic-btn"
-          title="Demo voice input (M) &mdash; simulated, no microphone access"
-          aria-label="Simulated demo voice input">
+          title="Use the shared JARVIS microphone (M)"
+          aria-label="Toggle shared JARVIS microphone">
     <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
       <rect x="9" y="2.5" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
       <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" fill="none" stroke="currentColor" stroke-width="1.8"/>
       <line x1="12" y1="18.5" x2="12" y2="21.5" stroke="currentColor" stroke-width="1.8"/>
     </svg>
-    <span class="mic-demo-tag">DEMO</span>
   </button>
   <input type="text" id="commandInput" maxlength="120" spellcheck="false"
          placeholder="Enter command for J.A.R.V.I.S." aria-label="Command input" />

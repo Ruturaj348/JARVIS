@@ -15,6 +15,7 @@ from jarvis_frontend.apps import LaunchResult
 
 @pytest.fixture()
 def runtime(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_VOICE_MOCK", "1")
     monkeypatch.setattr(rt, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(rt, "TASKS_FILE", tmp_path / "tasks.json")
     r = rt.JarvisRuntime()

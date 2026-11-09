@@ -30,6 +30,9 @@
   var activeTasksJson = '[]';
   var lastQuickActionsJson = '[]';
   var lastStatusJson = '';
+  /* In-flight open/close request; declared or the strict-mode read below
+     throws and the × button never reaches the runtime. */
+  var pendingRequest = null;
   var bridgeReady = false;
 
   /* ---------------- runtime helpers ---------------- */
@@ -110,25 +113,141 @@
     });
   }
 
-  /* ---------------- honest microphone wiring ---------------- */
+  /* ---------------- shared microphone session (backend is authoritative) ---------------- */
+
+  var sidebarVoiceActive = false;
+  var sidebarVoiceSessionId = null;
+  var sidebarOwnsVoiceSession = false;
+  var voicePollTimer = null;
+  var voicePollBusy = false;
+  var lastVoiceSequence = 0;
+  var voiceStatusPrimed = false;
 
   function voiceAvailable() {
     var st = latestState();
     var caps = st && st.capabilities;
-    return !!(caps && caps.speech_to_text);
+    return !!(caps && caps.voice_capture === true);
   }
 
-  function onMicrophoneToggle() {
-    /* Until a real STT/TTS subsystem is connected the microphone stays
-       unavailable: visualization alone is never presented as voice input. */
-    if (voiceAvailable()) return;
-    SB.notify({
-      level: 'warn',
-      title: 'Voice unavailable',
-      message: 'No speech subsystem is connected. Use typed input.',
-      timeout: 3200
+  function voiceRequest(path, payload) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(payload || {})
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok || !data || data.ok !== true) {
+          throw new Error(data && data.error ? data.error : ('HTTP ' + response.status));
+        }
+        return data;
+      });
     });
-    SB.setMicrophoneState('unavailable', 'Voice subsystem not connected');
+  }
+
+  function scheduleSidebarVoicePoll(delay) {
+    if (voicePollTimer) global.clearTimeout(voicePollTimer);
+    voicePollTimer = global.setTimeout(pollSidebarVoiceStatus, delay || 600);
+  }
+
+  function pollSidebarVoiceStatus() {
+    if (voicePollBusy || !initialized) {
+      scheduleSidebarVoicePoll(900);
+      return;
+    }
+    voicePollBusy = true;
+    voiceRequest('/api/voice/status', {}).then(function (data) {
+      var session = data.active_session;
+      if (session) {
+        sidebarVoiceActive = true;
+        sidebarVoiceSessionId = session.session_id;
+        SB.setMicrophoneState('listening', 'Shared microphone is listening (' + (session.surface || 'JARVIS') + ')');
+      } else {
+        sidebarVoiceActive = false;
+        sidebarVoiceSessionId = null;
+        sidebarOwnsVoiceSession = false;
+        if (voiceAvailable()) SB.setMicrophoneState('ready', 'Click to start the shared JARVIS microphone');
+        else SB.setMicrophoneState('unavailable', 'Real voice input is unavailable; check Windows microphone and Vosk configuration');
+      }
+
+      var result = data.last_result;
+      var sequence = Number(data.last_sequence || (result && result.sequence) || 0);
+      if (!voiceStatusPrimed) {
+        lastVoiceSequence = sequence;
+        voiceStatusPrimed = true;
+      } else if (result && sequence > lastVoiceSequence && result.text) {
+        lastVoiceSequence = sequence;
+        SB.addMessage({ role: 'user', text: String(result.text) });
+        if (result.wake_word_detected && !result.command) {
+          SB.addMessage({ role: 'assistant', text: 'Yes, I am listening.' });
+        } else if (result.command && result.mode === 'normal' && result.result && result.result.reason === 'no_ai_backend') {
+          SB.addMessage({ role: 'assistant', text: result.result.text || 'Your voice command was received, but the Stage 0.3 Thinking engine is not connected yet.' });
+        } else if (result.command && (result.mode === 'combat' || result.mode === 'deep_research')) {
+          SB.addMessage({ role: 'assistant', text: 'Voice input delivered to ' + (result.mode === 'combat' ? 'Combat Mode' : 'Deep Research Mode') + '.' });
+        }
+      }
+    }).catch(function (err) {
+      sidebarVoiceActive = false;
+      SB.setMicrophoneState('error', err.message || 'Voice status could not be read');
+    }).finally(function () {
+      voicePollBusy = false;
+      scheduleSidebarVoicePoll(650);
+    });
+  }
+
+  function startSidebarVoiceSession() {
+    var st = latestState();
+    if (st && st.settings && st.settings.mic !== true) {
+      SB.setMicrophoneState('ready', 'Enable Microphone access in JARVIS Settings first');
+      SB.notify({ level: 'warn', title: 'Microphone access disabled', message: 'Open JARVIS Settings and explicitly enable Microphone access, then try again.', timeout: 5200 });
+      return;
+    }
+    if (!voiceAvailable()) {
+      SB.setMicrophoneState('unavailable', 'WASAPI or Vosk is not available');
+      SB.notify({ level: 'error', title: 'Voice unavailable', message: 'Check the voice diagnostic and install the Windows voice dependencies and models.', timeout: 5200 });
+      return;
+    }
+    if (sidebarVoiceActive) return;
+    var btn = SB.getMicrophoneButton && SB.getMicrophoneButton();
+    if (btn) btn.disabled = true;
+    voiceRequest('/api/voice/start', { surface: 'sidebar' }).then(function (data) {
+      sidebarVoiceActive = true;
+      sidebarVoiceSessionId = data.session_id;
+      sidebarOwnsVoiceSession = data.attached !== true;
+      SB.setMicrophoneState('listening', 'Listening through the shared JARVIS voice controller');
+      SB.notify({ level: 'success', title: 'Microphone active', message: data.attached ? 'Connected to the existing JARVIS microphone session.' : 'Speak the wake phrase “Hey Jarvis”.', timeout: 3500 });
+      pollSidebarVoiceStatus();
+    }).catch(function (err) {
+      SB.setMicrophoneState('error', err.message || 'Voice session could not start');
+      SB.notify({ level: 'error', title: 'Voice start failed', message: err.message || 'Unknown voice error', timeout: 5000 });
+    }).finally(function () { if (btn) btn.disabled = false; });
+  }
+
+  function stopSidebarVoiceSession(discard) {
+    if (!sidebarVoiceSessionId) return;
+    var path = discard === true ? '/api/voice/cancel' : '/api/voice/stop';
+    var btn = SB.getMicrophoneButton && SB.getMicrophoneButton();
+    if (btn) btn.disabled = true;
+    voiceRequest(path, { session_id: sidebarVoiceSessionId }).then(function () {
+      SB.notify({ level: 'info', title: discard ? 'Voice cancelled' : 'Voice stopped', message: discard ? 'The current recording was discarded.' : 'The recording was finalized.', timeout: 2800 });
+    }).catch(function (err) {
+      SB.notify({ level: 'error', title: 'Voice stop failed', message: err.message || 'Unknown voice error', timeout: 4500 });
+    }).finally(function () {
+      sidebarVoiceActive = false;
+      sidebarVoiceSessionId = null;
+      sidebarOwnsVoiceSession = false;
+      if (btn) btn.disabled = false;
+      pollSidebarVoiceStatus();
+    });
+  }
+
+  function onMicrophoneToggle(event) {
+    var requested = event && event.requested;
+    if (sidebarVoiceActive || requested === 'ready') {
+      stopSidebarVoiceSession(false);
+      return;
+    }
+    startSidebarVoiceSession();
   }
 
   /* ---------------- quick actions -> real handlers ---------------- */
@@ -188,26 +307,11 @@
 
   /**
    * True when this page is running inside the native overlay host.
-   *
-   * The overlay page opens its panel automatically when it loads. That
-   * auto-open must NOT ask the runtime to show the sidebar: the native
-   * window is already the thing being shown, and re-opening it from the
-   * page would fight the user's own close (the sidebar would spring back
-   * open right after they pressed x).
    */
   function isHostOverlay() {
     return !!(global.JARVIS_HOST && global.JARVIS_HOST.reportState);
   }
 
-  /**
-   * Tell the native overlay host that this page is ready, and whether the
-   * panel is currently open.
-   *
-   * The host owns the authoritative sidebar state. The page's own panel
-   * state is reported so the host can reopen the panel on the next show:
-   * without this the panel stayed in its closed state and the next
-   * Ctrl+Space revealed an EMPTY sidebar (visible native window, no UI).
-   */
   function reportHostState(open) {
     var host = global.JARVIS_HOST;
     if (!host || typeof host.reportState !== 'function') return;
@@ -216,25 +320,8 @@
     } catch (e) { /* reporting must never break the page */ }
   }
 
-  /**
-   * Ask the trusted runtime to open or close the sidebar.
-   *
-   * The runtime forwards this to the activation component, which performs
-   * the authoritative operation: hide/show the native overlay window and
-   * restore (or arrange) the underlying application window. This is the
-   * path used by the × button, so it restores geometry instead of just
-   * hiding the HTML panel.
-   *
-   * Repeated requests are collapsed: while a close request is in flight a
-   * second click does not start another one. The native side is
-   * idempotent as well, so a duplicated request could not corrupt the
-   * state, but collapsing them keeps the log and the timings honest.
-   */
-  var pendingRequest = null;
-
   function requestRuntimeSidebar(open) {
     if (pendingRequest) {
-      /* A request of the same direction is already in flight. */
       if (pendingRequest.open === open) return pendingRequest.promise;
     }
     var b = bridge();
@@ -293,7 +380,6 @@
     var st = latestState();
     if (!st || !st.lifecycle) return;
 
-    /* Connection status reflects the real Core runtime. */
     var statusKey = JSON.stringify([
       runtimeOnline() ? 'online' : 'offline',
       'Core ' + (st.lifecycle || 'unknown'),
@@ -308,7 +394,6 @@
       });
     }
 
-    /* Tasks come from the real task store — never seeded demo data. */
     var tasks = toSidebarTasks(st.tasks);
     var tasksJson = JSON.stringify(tasks);
     if (tasksJson !== activeTasksJson) {
@@ -316,7 +401,6 @@
       SB.setTasks(tasks);
     }
 
-    /* Quick actions come from the real app catalog. */
     var qa = mapQuickActions();
     var qaJson = JSON.stringify(qa);
     if (qaJson !== lastQuickActionsJson) {
@@ -324,15 +408,15 @@
       SB.setQuickActions(qa);
     }
 
-    /* Memory: no persistent memory subsystem exists yet, so the Memory
-       tab stays empty rather than showing invented data. */
     SB.clearMemories();
 
-    /* Microphone reflects the real voice subsystem. */
-    if (voiceAvailable()) {
-      SB.setMicrophoneState('ready');
+    /* Microphone state from Voice Session Controller */
+    if (sidebarVoiceActive) {
+      SB.setMicrophoneState('listening', 'Listening for mode keywords');
+    } else if (voiceAvailable()) {
+      SB.setMicrophoneState('ready', 'Click to listen for mode keywords');
     } else {
-      SB.setMicrophoneState('unavailable', 'Voice subsystem not connected');
+      SB.setMicrophoneState('unavailable', 'No voice capture available; typed input still works');
     }
   }
 
@@ -380,29 +464,41 @@
       SB.init(merged);
     }
 
-    /* Register handlers exactly once. */
     subscribed.push(SB.onMessageSubmit(onMessageSubmit));
     subscribed.push(SB.onCancelRequest(onCancelRequest));
     subscribed.push(SB.onMicrophoneToggle(onMicrophoneToggle));
     subscribed.push(SB.onQuickAction(onQuickAction));
+    global.addEventListener('beforeunload', function () {
+      if (voicePollTimer) global.clearTimeout(voicePollTimer);
+      // Closing the sidebar only detaches this surface; it does not stop a
+      // microphone session that may be owned by Normal/Combat/Research UI.
+    });
 
-    /* The sidebar's own controls must run the authoritative close/open path
-       on the trusted side: the runtime forwards to the activation
-       component, which hides the NATIVE overlay window and restores the
-       captured application window. Hiding only the HTML panel would leave
-       the overlay window on top and the app still shrunk. */
     subscribed.push(SB.onOpen(function () {
-      reportHostState(true);
-      /* In the native overlay the window is already on screen. The page
-         opening its own panel must never ask the runtime to show the
-         sidebar again. */
-      if (!isHostOverlay()) requestRuntimeSidebar(true);
+      try { reportHostState(true); } catch (e) { /* best effort */ }
+      try { if (!isHostOverlay()) requestRuntimeSidebar(true); } catch (e) { logSyncError(e); }
     }));
     subscribed.push(SB.onClose(function () {
-      /* Report BEFORE the request: the host uses this to know that the
-         panel is closed and must be reopened on the next show. */
-      reportHostState(false);
-      requestRuntimeSidebar(false);
+      try { reportHostState(false); } catch (e) { /* best effort */ }
+      var request = null;
+      try { request = requestRuntimeSidebar(false); } catch (e) { logSyncError(e); }
+      Promise.resolve(request).then(function (result) {
+        if (result) return;
+        /* The runtime is unreachable; hide the native window directly so
+           the × never leaves an empty sidebar on screen. */
+        var host = global.JARVIS_HOST;
+        if (host && typeof host.hide === 'function') {
+          try { host.hide(); } catch (e) { /* ignore */ }
+        }
+      });
+    }));
+    subscribed.push(SB.onMinimizeChange(function (minimized) {
+      /* The minus button collapses only the HTML panel. In the native
+         overlay the window itself must shrink (and grow back), otherwise a
+         full-height transparent window keeps covering the desktop. */
+      var host = global.JARVIS_HOST;
+      if (!isHostOverlay() || !host || typeof host.setCompact !== 'function') return;
+      try { host.setCompact(!!minimized); } catch (e) { /* ignore */ }
     }));
 
     initialized = true;
@@ -410,10 +506,8 @@
 
     syncStatus();
     startPolling();
+    scheduleSidebarVoicePoll(150);
 
-    /* The host is the authority on visibility; tell it the page is alive
-       and the panel is open so it can show the sidebar immediately, and
-       keep reporting so a lost message cannot desynchronise the two. */
     reportHostState(!!SB.isOpen());
     if (global.JARVIS_HOST && typeof global.JARVIS_HOST.startHostReporting === 'function') {
       global.JARVIS_HOST.startHostReporting();
@@ -425,6 +519,7 @@
 
   function teardown() {
     stopPolling();
+    if (voicePollTimer) { global.clearTimeout(voicePollTimer); voicePollTimer = null; }
     subscribed.forEach(function (off) {
       try { if (typeof off === 'function') off(); } catch (e) { /* ignore */ }
     });

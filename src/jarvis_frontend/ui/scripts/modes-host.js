@@ -8,11 +8,15 @@
   var root = document.getElementById('jarvis-mode-overlay');
   var frame = document.getElementById('jarvis-mode-frame');
   var exitButton = document.getElementById('jarvis-mode-exit');
-  var voiceToggle = document.getElementById('jarvis-mode-voice-toggle');
   var activeMode = 'normal';
   var activationId = null;
   var actionBusy = false;
   var lastEventAt = 0;
+  var voicePollTimer = null;
+  var voicePollBusy = false;
+  var lastVoiceSequence = 0;
+  var voiceSessionId = null;
+  var voicePollPrimed = false;
 
   function post(action, payload) {
     return fetch('/api/action', {
@@ -29,6 +33,104 @@
     });
   }
 
+  function voiceRequest(path, payload) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify(payload || {})
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok || !data || data.ok !== true) {
+          throw new Error(data && data.error ? data.error : ('HTTP ' + response.status));
+        }
+        return data;
+      });
+    });
+  }
+
+  function toggleVoice(surface) {
+    var mode = surface || activeMode || 'normal';
+    voiceRequest('/api/voice/status', {}).then(function (status) {
+      var active = status.active_session;
+      if (active && active.session_id) {
+        return voiceRequest('/api/voice/stop', { session_id: active.session_id });
+      }
+      return voiceRequest('/api/voice/start', { surface: mode });
+    }).then(function (result) {
+      if (result && result.session_id) voiceSessionId = result.session_id;
+      pollVoiceStatus();
+    }).catch(function (error) {
+      if (global.JARVIS && typeof global.JARVIS.notify === 'function') {
+        global.JARVIS.notify({ title: 'Voice unavailable', message: error.message || 'Could not start the microphone.', level: 'error' });
+      }
+    });
+  }
+
+  function sendVoiceState(payload) {
+    if (!frame || !frame.contentWindow || root.hidden) return;
+    try {
+      frame.contentWindow.postMessage({
+        source: 'jarvis-runtime',
+        type: 'jarvis:voice-state',
+        payload: payload || {}
+      }, global.location.origin);
+    } catch (_) { /* iframe may be navigating */ }
+  }
+
+  function scheduleVoicePoll(delay) {
+    if (voicePollTimer) global.clearTimeout(voicePollTimer);
+    voicePollTimer = global.setTimeout(pollVoiceStatus, delay || 600);
+  }
+
+  function pollVoiceStatus() {
+    if (voicePollBusy) { scheduleVoicePoll(900); return; }
+    voicePollBusy = true;
+    voiceRequest('/api/voice/status', {}).then(function (data) {
+      var session = data.active_session;
+      var isActive = !!session;
+      if (session) voiceSessionId = session.session_id;
+      else voiceSessionId = null;
+      sendVoiceState({
+        active: isActive,
+        session_id: session ? session.session_id : null,
+        state: session ? session.state : 'IDLE',
+        partial_transcript: session ? (session.partial_transcription || '') : '',
+        mock: data.mock === true,
+        providers: data.providers || {},
+        active_mode: data.active_mode || activeMode
+      });
+      var result = data.last_result;
+      var sequence = Number(data.last_sequence || (result && result.sequence) || 0);
+      if (!voicePollPrimed) {
+        lastVoiceSequence = sequence;
+        voicePollPrimed = true;
+      }
+      if (result && sequence > lastVoiceSequence) {
+        lastVoiceSequence = sequence;
+        if (result.mode === activeMode) {
+          sendVoiceState({
+            active: isActive,
+            session_id: session ? session.session_id : result.session_id,
+            state: session ? session.state : 'IDLE',
+            transcript: result.text || '',
+            command: result.command || '',
+            transcript_id: result.transcript_id,
+            sequence: sequence,
+            wake_word_detected: !!result.wake_word_detected,
+            mode: result.mode,
+            result: result.result || null
+          });
+        }
+      }
+    }).catch(function () {
+      sendVoiceState({ active: false, state: 'ERROR', error: 'Voice status unavailable' });
+    }).finally(function () {
+      voicePollBusy = false;
+      scheduleVoicePoll(650);
+    });
+  }
+
   function showNormal() {
     activeMode = 'normal';
     activationId = null;
@@ -41,7 +143,12 @@
   function sync(state) {
     if (!state || !root || !frame) return;
     var mode = state.activeMode;
-    if (voiceToggle) voiceToggle.hidden = state.mic !== true;
+    // The Python runtime is authoritative; mirror the state into the Normal Mode UI.
+    if (global.JARVIS && global.JARVIS.Bridge && global.JARVIS.Bridge.EVENTS &&
+        typeof global.JARVIS.Bridge.emitInbound === 'function') {
+      var uiMode = mode === 'deep_research' ? 'deep-research' : (mode === 'combat' ? 'combat' : 'normal');
+      global.JARVIS.Bridge.emitInbound(global.JARVIS.Bridge.EVENTS.MODE_CHANGE, { mode: uiMode, source: 'runtime' });
+    }
     if (mode !== 'combat' && mode !== 'deep_research') {
       if (activeMode !== 'normal' || !root.hidden) showNormal();
       return;
@@ -88,6 +195,7 @@
     var payload = envelope.payload && typeof envelope.payload === 'object' && !Array.isArray(envelope.payload) ? envelope.payload : {};
     if (!type) return;
     if (type === 'combat:mode-exit-request' || type === 'ui:mode:exit') { exitMode(); return; }
+    if (type === 'jarvis:voice-toggle') { toggleVoice(activeMode); return; }
 
     // Throttle a misbehaving child without dropping ordinary user interactions.
     var now = Date.now();
@@ -121,16 +229,6 @@
     }
   });
   if (exitButton) exitButton.addEventListener('click', exitMode);
-  if (voiceToggle) voiceToggle.addEventListener('click', function () {
-    // The parent dashboard owns the actual microphone stream. Calling its
-    // public control stops capture/recognition rather than only changing a badge.
-    if (global.JARVIS && typeof global.JARVIS.setMic === 'function') {
-      global.JARVIS.setMic(false);
-    } else {
-      post('mic', { active: false }).catch(function () {});
-      voiceToggle.hidden = true;
-    }
-  });
   global.addEventListener('message', onMessage);
   global.addEventListener('keydown', function (event) {
     // Host can catch Escape only while focused itself; child pages also have the
@@ -146,4 +244,5 @@
   });
   fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
     .then(function (state) { if (state) sync(state); }).catch(function () {});
+  scheduleVoicePoll(200);
 })(window);

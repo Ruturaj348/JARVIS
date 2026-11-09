@@ -1,0 +1,4 @@
+JARVIS Version 0.2.3
+Stage 0.2 voice and microphone integration
+Stage 0.2.3 conversation sessions, sidebar focus repair and mode control cleanup
+Stage 0.3 AI reasoning engine: not implemented in this release

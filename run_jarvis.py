@@ -1,7 +1,15 @@
+#!/usr/bin/env python3
+"""Stable JARVIS Version 0.2.3 entry point.
+
+The dashboard and Windows activation bootstrap use ``--serve-only`` to start
+one local backend without opening a browser. Direct invocation launches the
+existing application launcher.
+"""
 from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -9,33 +17,31 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from jarvis_frontend.launcher import launch
-from jarvis_frontend.dpi import enable_dpi_awareness
-
 
 def main() -> int:
-    # Become DPI aware before ANY window exists, so the dashboard browser
-    # window and the sidebar share one physical-pixel coordinate system
-    # with the activation component's window arrangement.
-    enable_dpi_awareness()
-
-    parser = argparse.ArgumentParser(description="Launch JARVIS")
-    parser.add_argument("--sidebar-only", action="store_true",
-                        help="Launch only the compact sidebar window")
-    parser.add_argument("--serve-only", action="store_true",
-                        help="Start the backend server only; open no browser "
-                             "window. Used for global-hotkey cold start, where "
-                             "the native overlay window renders the sidebar "
-                             "and the full dashboard must stay hidden.")
-    parser.add_argument("--port", type=int, default=None,
-                        help="HTTP server port (default: 8765)")
+    parser = argparse.ArgumentParser(description="Launch JARVIS Version 0.2.3")
+    parser.add_argument("--serve-only", action="store_true", help="Start the local backend without opening a UI")
+    parser.add_argument("--sidebar-only", action="store_true", help="Open the compact sidebar instead of the dashboard")
+    parser.add_argument("--port", type=int, default=8765, help="Local backend port (default: 8765)")
     args = parser.parse_args()
 
-    from jarvis_frontend.server import DEFAULT_PORT
-    launch(sidebar_only=args.sidebar_only, open_browser=not args.serve_only,
-           port=args.port if args.port is not None else DEFAULT_PORT)
+    if args.serve_only:
+        from jarvis_frontend.server import start_server
+        server, runtime, _url = start_server(port=args.port)
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            runtime.stop()
+            server.shutdown()
+            server.server_close()
+
+    from jarvis_frontend.launcher import launch
+    launch(sidebar_only=args.sidebar_only, port=args.port)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -1,48 +1,41 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
-
-# JARVIS local runtime state (contains the local activation token)
-data/activation_token.json
-data/bookmarks.json
-data/*.tmp
-
-# Tests / tooling
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Node (browser test tooling)
-node_modules/
-
-# Editors
-.vscode/
-.idea/
-
-# Logs
-logs/*.log
-
-# Environment variables and secrets
+# Secrets and environment configuration
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+*token*.json
+*secret*
+*password*
 
-# Local runtime logs
-logs/
+# Python and test artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Machine-specific JARVIS runtime data
-data/settings.json
-data/tasks.jsondata/webview2_profile/
+# JavaScript dependencies and editor-local files
+node_modules/
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# Local JARVIS runtime state (regenerated locally; never distribute)
+data/activation_token.json
 data/activation_api.json
 data/overlay_port.json
-
-# Generated WebView2 browser profile — local only
+data/settings.json
+data/tasks.json
+data/bookmarks.json
 data/webview2_profile/
-data/webview2_profile/**
-data/tasks.json
-data/tasks.json
+data/*.tmp
+data/sessions/
+data/sessions_index.json
+
+# Runtime logs and local diagnostics
+logs/
+*.log

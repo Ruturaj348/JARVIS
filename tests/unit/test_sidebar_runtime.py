@@ -14,6 +14,7 @@ from jarvis_frontend.runtime import JarvisRuntime
 
 def _runtime(tmp_path, monkeypatch):
     import jarvis_frontend.runtime as rt
+    monkeypatch.setenv("JARVIS_VOICE_MOCK", "1")
     monkeypatch.setattr(rt, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(rt, "TASKS_FILE", tmp_path / "tasks.json")
     monkeypatch.setattr(rt, "BOOKMARKS_FILE", tmp_path / "bookmarks.json")

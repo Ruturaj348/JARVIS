@@ -1,7 +1,32 @@
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, List
 import yaml
 from pathlib import Path
+
+
+class VoiceConfig(BaseModel):
+    """Voice subsystem configuration (Stage 2.0)."""
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    use_mock_providers: bool = True
+    input_device: Optional[str] = None
+    stt_provider: str = "mock"
+    tts_provider: str = "mock"
+    conversation_provider: str = "mock"
+    voice_id: Optional[str] = None
+    language: str = "en-US"
+    alternative_languages: List[str] = Field(default_factory=lambda: ["hi-IN", "mr-IN"])
+    session_timeout_ms: int = 60000
+    silence_threshold: float = 0.01
+    silence_duration_ms: int = 1500
+    max_duration_ms: int = 30000
+    sample_rate: int = 16000
+    tts_sample_rate: int = 22050
+    tts_speed: float = 1.0
+    tts_pitch: float = 1.0
+    tts_volume: float = 1.0
+    auto_speak_response: bool = True
 
 
 class Config(BaseModel):
@@ -16,6 +41,7 @@ class Config(BaseModel):
     runtime: Dict[str, Any] = Field(default_factory=dict)
     logging: Dict[str, Any] = Field(default_factory=dict)
     features: Dict[str, Any] = Field(default_factory=dict)
+    voice: VoiceConfig = Field(default_factory=VoiceConfig)
 
 
 class ConfigLoader:

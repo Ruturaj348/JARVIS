@@ -6,3 +6,12 @@ pydantic>=2.12,<3
 PyYAML>=6.0
 # Required for WebView2 sidebar overlay
 pywebview>=5.0; platform_system == "Windows"
+
+# Offline Windows voice stack (real WASAPI capture/output + offline STT/TTS)
+sounddevice>=0.5.1; platform_system == "Windows"
+vosk>=0.3.45; platform_system == "Windows"
+piper-tts>=1.8.0; platform_system == "Windows"
+
+# Icon generation for the desktop shortcut (scripts/generate_icon.py)
+pillow>=10
+numpy>=1.24

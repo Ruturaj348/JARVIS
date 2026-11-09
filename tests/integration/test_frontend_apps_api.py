@@ -83,9 +83,20 @@ def test_unknown_action_is_400(server):
     assert ei.value.code == 400
 
 
-def test_ui_serves_apps_modal_and_search(server):
+def test_ui_serves_latest_normal_mode_apps_and_search_surface(server):
     _srv, _runtime, url = server
     with urlopen(url, timeout=3) as r:
         html = r.read().decode("utf-8")
-    for marker in ("apps-modal", "APPLICATIONS", "yt-query", "openYouTubeSearch", "launchApp", "sysinfo-modal"):
-        assert marker in html
+        assert r.headers.get("Cache-Control") == "no-cache, no-store, must-revalidate"
+    # These assertions describe the uploaded latest Normal Mode UI, not the
+    # previous embedded dashboard which used apps-modal/yt-query placeholders.
+    assert 'name="jarvis-ui-build" content="2026.11.09-version-0.2.3"' in html
+    assert 'data-nav="apps"' in html
+    assert 'data-action="open-app"' in html
+    assert 'data-action="youtube"' in html
+    assert 'id="composerInput"' in html
+    assert 'id="composerSend"' in html
+    for route in ("/css/base.css", "/css/layout.css", "/js/core.js", "/js/quickActions.js", "/js/host-adapter.js"):
+        with urlopen(url.replace("/?demo=0", route), timeout=3) as r:
+            assert r.status == 200, route
+            assert r.read(128)
